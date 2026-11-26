@@ -1,9 +1,8 @@
-import { Fragment, useId, useMemo, useState } from 'react';
-import type { ContactGroupe, Groupe, Niveau } from '../../domain/types';
-import type { Alerte, Proposition } from '../../domain/menus';
+import { Fragment, useId, useState } from 'react';
+import type { ContactGroupe, Groupe, Niveau, Plat, PlatCompte, Profil } from '../../domain/types';
 import { ALLERGENES, REGIMES } from '../../domain/allergenes';
 import { REGLEMENTS, SALLES, aujourdhui, dateCourte, erreurGroupe, groupesEnConflit, libelleMontant, montantSaisi, profilsAEnregistrer, resumeProfils } from '../../domain/groupes';
-import { alertesMenu, allergieSaisie, clePlat, estAllergieLibre, lierRemplacant, niveauxAEnregistrer, propositionsPour, sansRemplace, STATUTS_CARTE, niveauxDuGroupe, niveauxDuMenu, platAffiche, totalNiveau } from '../../domain/menus';
+import { allergieSaisie, clePlat, estAllergieLibre, estRemplacant, marquerNombresSaisis, niveauxAEnregistrer, personnesConcernees, propositionsPour, repartirNombres, resteAAdapter, restrictionsServies, sansRemplace, servirA, servisPar, STATUTS_CARTE, niveauxDuGroupe, niveauxDuMenu, platAffiche, totalNiveau } from '../../domain/menus';
 import { creerGroupe, enregistrerContact, modifierGroupe } from '../../db/groupes';
 import { useDonnees } from '../../etat/Donnees';
 import { Fenetre } from '../../ui/Fenetre';
@@ -17,7 +16,7 @@ import { useConfirmer } from '../../ui/Confirmation';
 
 /** contact : coordonnées déjà enregistrées du référent (admin et salle) ; onContact : relire la base de contacts après un enregistrement. */
 export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { groupe: Groupe | null; contact?: ContactGroupe | undefined; onFermer: () => void; onContact: () => void }) {
-  const { menus, groupes, fichesRecette, recharger, journal, setSynchro } = useDonnees();
+  const { menus, groupes, fichesRecette, fiches, recharger, journal, setSynchro } = useDonnees();
   const confirmer = useConfirmer();
   const notifier = useNotifier();
   const id = { nom: useId(), date: useId(), heure: useId(), pax: useId(), menu: useId(), boissons: useId(), notes: useId(), referent: useId(), email: useId(), tel: useId(), montant: useId() };
@@ -27,7 +26,7 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   const [pax, setPax] = useState(g ? String(g.pax) : '');
   const [salle, setSalle] = useState(g?.salle || SALLES[0]);
   const [menuId, setMenuId] = useState(g?.menu_id ?? '');
-  const [niveaux, setNiveaux] = useState<Niveau[]>(() => (g ? niveauxDuGroupe(g, menus) : NIVEAUX_DE_DEPART.map(nom => ({ nom, plats: [] }))));
+  const [niveaux, setNiveaux] = useState<Niveau[]>(() => (g ? marquerNombresSaisis(niveauxDuGroupe(g, menus), g.pax, g.profils, fichesRecette, fiches) : NIVEAUX_DE_DEPART.map(nom => ({ nom, plats: [] }))));
   const [profils, setProfils] = useState<ProfilSaisi[]>(() => (g?.profils ?? []).map(p => ({ ...p, id: p.id ?? crypto.randomUUID(), nb: String(p.nb) })));
   const [notes, setNotes] = useState(g?.notes ?? '');
   const [boissons, setBoissons] = useState(g?.boissons ?? '');
@@ -37,6 +36,9 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   const [email, setEmail] = useState(contact?.email ?? '');
   const [telephone, setTelephone] = useState(contact?.telephone ?? '');
   const [occupe, setOccupe] = useState(false);
+  // ce qu'on voit et qu'on enregistre : les nombres qui se déduisent des personnes sont remplis tout seuls
+  const personnes: Profil[] = profils.map(p => ({ ...p, nb: Number(p.nb) || 1 }));
+  const repartis = repartirNombres(niveaux, Number(pax) || 0, personnes, fichesRecette, fiches);
 
   // brouillon : seuls le nom et la date sont exigés, la fiche reste à valider (aussi « Enregistrer » sur un brouillon la valide)
   const enregistrer = async (brouillon = false) => {
@@ -49,7 +51,7 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
       nom: nom.trim(), date, heure, pax: pax.trim() ? Number(pax) : 0, salle,
       menu_id: menu ? menu.id : null, menu_nom: menu ? menu.nom : null,
       // niveaux du groupe (copiés du menu ou composés) ; fiches supprimées et plats libres vides écartés
-      niveaux: niveauxAEnregistrer(niveaux, fichesRecette, lignes),
+      niveaux: niveauxAEnregistrer(repartis, fichesRecette, lignes),
       ...personnes, notes: notes.trim(), boissons: boissons.trim(), reglement,
       // pas de montant tant que rien n'est reçu
       montant: reglement === 'aucun' ? null : montantSaisi(montant), referent: referent.trim(),
@@ -119,8 +121,7 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
       <Profils profils={profils} onChange={setProfils} />
       <div className="fg2"><label className="fl" htmlFor={id.menu}>Menu choisi</label>
           <Selecteur id={id.menu} options={[{ valeur: '', libelle: 'Sur mesure' }, ...menus.map(m => ({ valeur: m.id, libelle: m.nom }))]} valeur={menuId} onChange={v => void choisirMenu(v)} /></div>
-      <Niveaux niveaux={niveaux} pax={Number(pax) || 0} profils={profils} onChange={setNiveaux} />
-      <Adaptations profils={profils} niveaux={niveaux} onNiveaux={setNiveaux} />
+      <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} personnes={personnes} onChange={setNiveaux} />
       <div className="fg2"><label className="fl" htmlFor={id.boissons}>Boissons précommandées</label>
         <textarea className="fta" id={id.boissons} placeholder="ex: 3 magnums de Chablis, 2 bouteilles de Saint-Joseph, eaux et cafés" value={boissons} onChange={e => { setBoissons(e.target.value); }} /></div>
       <div className="fg2" style={{ marginTop: '1.25rem' }}><span className="fl">Règlement</span>
@@ -189,96 +190,25 @@ function Profils({ profils, onChange }: { profils: ProfilSaisi[]; onChange: (p: 
   );
 }
 
-/** « Plats à adapter » : les plats du menu qui contredisent une allergie ou un régime, des alternatives à la carte, et le choix du plat servi à la place. */
-function Adaptations({ profils, niveaux, onNiveaux }: { profils: ProfilSaisi[]; niveaux: Niveau[]; onNiveaux: (n: Niveau[]) => void }) {
-  const { fichesRecette, fiches } = useDonnees();
-  const notifier = useNotifier();
-  // plats à adapter et, pour chacun, des alternatives compatibles (cherchées une fois par changement de plats ou de personnes)
-  const analyse = useMemo(() => {
-    const personnes = profils.map(p => ({ ...p, nb: Number(p.nb) || 1 }));
-    const alertes = alertesMenu(niveaux, personnes, fichesRecette, fiches);
-    const propositions = new Map<string, Proposition[]>();
-    for (const a of alertes) {
-      if (a.adapte) continue;
-      const i = niveaux.findIndex(n => n.plats.some(p => platAffiche(p, fichesRecette, fiches).nom === a.plat));
-      const conflit = niveaux[i]?.plats.find(p => platAffiche(p, fichesRecette, fiches).nom === a.plat);
-      if (conflit) propositions.set(a.plat, propositionsPour(niveaux, i, conflit, personnes, fichesRecette, fiches));
-    }
-    return { alertes, propositions };
-  }, [niveaux, profils, fichesRecette, fiches]);
-  // un clic sur une proposition : le plat est ajouté au niveau (avec le nombre de personnes concernées, retiré du plat en conflit) et lié « à la place de »
-  const accepter = (a: Alerte, pr: Proposition) => {
-    const i = niveaux.findIndex(n => n.plats.some(p => platAffiche(p, fichesRecette, fiches).nom === a.plat));
-    const conflit = niveaux[i]?.plats.find(p => platAffiche(p, fichesRecette, fiches).nom === a.plat);
-    if (!conflit) return;
-    let suite = niveaux;
-    let precision = '';
-    if (pr.origine !== 'niveau') {
-      const reste = conflit.qte === null ? null : conflit.qte - a.personnes;
-      suite = niveaux.map((n, k) => (k !== i ? n : { ...n, plats: [...n.plats.map(q => (q === conflit && q.qte !== null ? { ...q, qte: reste !== null && reste > 0 ? reste : null } : q)), { ...pr.plat, qte: a.personnes }] }));
-      if (conflit.qte !== null) precision = ` ; ${a.plat} : ${conflit.qte} → ${reste !== null && reste > 0 ? reste : '–'}`;
-    }
-    onNiveaux(lierRemplacant(suite, clePlat(conflit), clePlat(pr.plat)));
-    notifier(`${pr.nom} servi à la place de ${a.plat} (${a.personnes} pers.${precision})`, 'ok');
-  };
-  const total = analyse.alertes.length;
-  if (!total) return null;
-  const restants = analyse.alertes.filter(a => !a.adapte).length;
-  return (
-    <div className={`adapt${restants ? '' : ' adapt-ok'}`} role="note">
-      <div className="adapt-titre"><Icone nom={restants ? 'alert' : 'check'} taille={16} />{restants ? `À adapter · ${restants} sur ${total}` : 'Tout est adapté'}</div>
-      <div className="adapt-liste">
-        {analyse.alertes.map(a => {
-          // autres plats du niveau où se trouve le plat en conflit : l'un d'eux peut être servi à sa place
-          const niveau = niveaux.find(n => n.plats.some(p => platAffiche(p, fichesRecette, fiches).nom === a.plat));
-          const conflit = niveau?.plats.find(p => platAffiche(p, fichesRecette, fiches).nom === a.plat);
-          if (!niveau || !conflit) return null;
-          const cle = clePlat(conflit);
-          const sugg = (analyse.propositions.get(a.plat) ?? []).map(pr => ({ valeur: clePlat(pr.plat), libelle: pr.nom, groupe: 'Suggestions' }));
-          const dejaLa = new Set(sugg.map(o => o.valeur));
-          const autres = niveau.plats.filter(p => clePlat(p) !== cle && !dejaLa.has(clePlat(p))).map(p => ({ valeur: clePlat(p), libelle: platAffiche(p, fichesRecette, fiches).nom, groupe: 'Dans ce niveau' }));
-          // puis tous les plats de la carte actuelle qui ne sont pas déjà dans le niveau : en choisir un l'ajoute (comme une suggestion)
-          const carte = fichesRecette.filter(f => STATUTS_CARTE.includes(f.statut) && f.id !== cle && !dejaLa.has(f.id) && !niveau.plats.some(p => clePlat(p) === f.id))
-            .sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(f => ({ valeur: f.id, libelle: f.nom, groupe: 'Carte' }));
-          const options = [...sugg, ...autres, ...carte];
-          const choisi = niveau.plats.find(p => p.remplace === cle);
-          const choisir = (v: string) => {
-            if (!v || niveau.plats.some(p => clePlat(p) === v)) { onNiveaux(lierRemplacant(niveaux, cle, v)); return; }
-            const f = fichesRecette.find(x => x.id === v);
-            if (f) accepter(a, { plat: { frId: f.id }, nom: f.nom, origine: 'fiches' });
-          };
-          // sous le nom : ce que le plat contredit, en bref (2 mots au plus), et le nombre de personnes
-          const causes = a.allergenes.length > 2 ? `${a.allergenes.slice(0, 2).join(', ')} +${a.allergenes.length - 2}` : a.allergenes.join(', ');
-          const detail = a.allergenes.map(x => (a.indices?.[x] ? `${x} (${a.indices[x]})` : x)).join(', ');
-          return (
-            <div key={a.plat} className={`adapt-ligne${a.adapte ? ' adapt-fait' : ''}`}>
-              <div className="adapt-txt" title={detail}><span className="adapt-nom">{a.plat}</span><span className="adapt-sous">{causes} · {a.personnes} pers.</span></div>
-              <Selecteur className="adapt-choix" libelle={`Adapté avec — ${a.plat}`} vide="Choisir" options={options} valeur={choisi ? clePlat(choisi) : ''} onChange={choisir} />
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 const NIVEAUX_DE_DEPART = ['Entrée', 'Plat', 'Dessert'];
 
 /**
  * Niveaux du menu du groupe (Entrée, Plat, Dessert… autant que nécessaire) et, pour chaque plat, le nombre commandé à l'avance.
- * Les plats se choisissent parmi les fiches recette ou s'écrivent librement ; le total de chaque niveau est comparé au nombre de personnes.
+ * Sous chaque plat qui contredit une allergie ou un régime : une ligne par personne à servir autrement, puis le plat qui la remplace.
+ * `affiches` = les mêmes niveaux avec les nombres calculés ; les modifications s'écrivent dans `niveaux` (mêmes positions).
  */
-function Niveaux({ niveaux, pax, profils, onChange }: { niveaux: Niveau[]; pax: number; profils: ProfilSaisi[]; onChange: (n: Niveau[]) => void }) {
+function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niveau[]; affiches: Niveau[]; pax: number; personnes: Profil[]; onChange: (n: Niveau[]) => void }) {
   const { fichesRecette, fiches } = useDonnees();
   const [choix, setChoix] = useState<Record<number, string>>({});
   const [libres, setLibres] = useState<Record<number, string>>({});
   const [lien, setLien] = useState<string | null>(null);   // ligne « à la place de » ouverte : « niveau-plat »
   const [pour, setPour] = useState<string | null>(null);   // ligne « pour qui » ouverte : « niveau-plat »
   // lignes de personnes que l'on peut servir avec un plat (celles où quelque chose est coché)
-  const personnes = profils.filter(p => p.allergenes.length + p.regimes.length > 0)
-    .map(p => ({ id: p.id, libelle: `${p.nb.trim() || 1} pers. — ${[...p.allergenes, ...p.regimes].join(' · ')}` }));
+  const avecRestriction = personnes.filter(p => p.allergenes.length + p.regimes.length > 0)
+    .map(p => ({ id: p.id ?? '', libelle: `${p.nb} pers. — ${[...p.allergenes, ...p.regimes].join(' · ')}` }));
   const recettes = fichesRecette.filter(f => f.statut !== 'archive').sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const modifier = (i: number, f: (n: Niveau) => Niveau) => { onChange(niveaux.map((n, k) => (k === i ? f(n) : n))); };
+  const modifierPlat = (i: number, j: number, f: (p: PlatCompte) => PlatCompte) => { modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => (k === j ? f(q) : q)) })); };
   const echanger = <T,>(l: readonly T[], i: number, d: number): T[] => { const c = [...l]; const [x] = c.splice(i, 1); if (x !== undefined) c.splice(i + d, 0, x); return c; };
   const ajouterRecette = (i: number) => { const id = choix[i] || recettes[0]?.id; if (id) modifier(i, n => ({ ...n, plats: [...n.plats, { frId: id, qte: null }] })); };
   const ajouterLibre = (i: number) => {
@@ -287,13 +217,98 @@ function Niveaux({ niveaux, pax, profils, onChange }: { niveaux: Niveau[]; pax: 
     modifier(i, n => ({ ...n, plats: [...n.plats, { texte: t, qte: null }] }));
     setLibres(l => ({ ...l, [i]: '' }));
   };
+  const nomDe = (p: Plat) => platAffiche(p, fichesRecette, fiches).nom;
+  // choix du plat adapté : alternatives compatibles avec ces personnes, puis les autres plats du niveau, puis toute la carte
+  const options = (n: Niveau, i: number, b: PlatCompte, servis: readonly Profil[]) => {
+    const cible = clePlat(b);
+    const sugg = propositionsPour(affiches, i, b, servis, fichesRecette, fiches).map(pr => ({ valeur: clePlat(pr.plat), libelle: pr.nom, groupe: 'Suggestions' }));
+    const vues = new Set([cible, ...sugg.map(o => o.valeur)]);
+    const autres = n.plats.filter(p => !vues.has(clePlat(p))).map(p => ({ valeur: clePlat(p), libelle: nomDe(p), groupe: 'Dans ce niveau' }));
+    for (const o of autres) vues.add(o.valeur);
+    const carte = fichesRecette.filter(f => STATUTS_CARTE.includes(f.statut) && !vues.has(f.id))
+      .sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(f => ({ valeur: f.id, libelle: f.nom, groupe: 'Carte' }));
+    return [...sugg, ...autres.filter((o, k) => autres.findIndex(x => x.valeur === o.valeur) === k), ...carte];
+  };
+  const platDe = (n: Niveau, v: string): Plat | undefined => {
+    const la = n.plats.find(p => clePlat(p) === v);
+    if (la) return 'frId' in la ? { frId: la.frId } : { texte: la.texte };
+    return fichesRecette.some(f => f.id === v) ? { frId: v } : undefined;
+  };
+  // changer le plat adapté d'une ligne : les mêmes personnes passent sur le nouveau plat
+  const changer = (i: number, j: number, v: string) => {
+    const n = niveaux[i];
+    const ligne = n?.plats[j];
+    const plat = n && platDe(n, v);
+    if (!n || !ligne?.remplace || !plat || v === clePlat(ligne)) return;
+    const { qte, remplace, pour: ids, saisi } = ligne;
+    const dejaLa = n.plats.some((p, k) => k !== j && clePlat(p) === v && (p.remplace === undefined || p.remplace === remplace));
+    if (dejaLa && ids?.length) modifier(i, x => servirA({ ...x, plats: x.plats.filter((_, k) => k !== j) }, remplace, ids, plat));
+    else modifierPlat(i, j, () => ({ ...plat, qte, remplace, ...(ids ? { pour: ids } : {}), ...(saisi ? { saisi } : {}) }));
+  };
+  // retirer un plat retire aussi les plats adaptés ajoutés sous lui
+  const retirer = (i: number, j: number) => {
+    modifier(i, x => {
+      const p = x.plats[j];
+      const cible = p && !estRemplacant(x, p) ? clePlat(p) : undefined;
+      return { ...x, plats: x.plats.filter((q, k) => k !== j && !(cible !== undefined && q.remplace === cible && q.pour?.length)).map(q => (cible !== undefined && q.remplace === cible ? sansRemplace(q) : q)) };
+    });
+  };
+
+  const attentes = affiches.map(n => n.plats.map(b => resteAAdapter(n, b, personnes, fichesRecette, fiches)));
+  const aChoisir = attentes.flat().reduce((t, l) => t + l.length, 0);
+  const concernes = affiches.some(n => n.plats.some(b => !estRemplacant(n, b) && personnesConcernees(b, personnes, fichesRecette, fiches).length > 0));
+
+  const champNombre = (i: number, j: number, p: PlatCompte, libelle: string) => (
+    <input className={`fi2 niv-qte${p.qte !== null && !niveaux[i]?.plats[j]?.saisi ? ' niv-auto' : ''}`} type="number" min="1" step="1" placeholder="—" aria-label={`Nombre — ${libelle}`} value={p.qte ?? ''}
+      onChange={e => { const v = e.target.value.trim(); modifierPlat(i, j, q => ({ ...q, qte: v ? Number(v) : null, saisi: true })); }}
+      // champ laissé vide : le nombre redevient automatique
+      onBlur={e => { if (!e.target.value.trim()) modifierPlat(i, j, q => (q.saisi ? { ...q, saisi: false } : q)); }} />
+  );
+  const boutonPour = (i: number, j: number, p: PlatCompte, libelle: string, ouvert: boolean) => avecRestriction.length > 0 && (
+    <button type="button" className={`btn-rm${p.pour?.length || ouvert ? ' actif' : ''}`} aria-label={`Pour qui — ${libelle}`} aria-expanded={ouvert}
+      onClick={() => { setPour(ouvert ? null : `${i}-${j}`); }}><Icone nom="users" taille={18} /></button>
+  );
+  const choixPour = (i: number, j: number, p: PlatCompte) => {
+    const basculer = (id: string) => { modifierPlat(i, j, q => {
+      const c = { ...q };
+      const ids = q.pour ?? [];
+      const nouveau = ids.includes(id) ? ids.filter(y => y !== id) : [...ids, id];
+      if (nouveau.length) c.pour = nouveau; else delete c.pour;
+      return c;
+    }); };
+    return (
+      <div className="niv-remplace niv-pour">
+        <span>pour</span>
+        <div className="allerg-picker">{avecRestriction.map(x => {
+          const coche = p.pour?.includes(x.id) ?? false;
+          return (
+            <div key={x.id} className={`allerg-chip${coche ? ' active' : ''}`} tabIndex={0} role="checkbox" aria-checked={coche}
+              onClick={() => { basculer(x.id); }}
+              onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); basculer(x.id); } }}>
+              <span className="achk">{coche && <Icone nom="check" taille={12} />}</span>{x.libelle}
+            </div>
+          );
+        })}</div>
+      </div>
+    );
+  };
+
   return (
     <>
-      <div className="fsect">Niveaux du menu</div>
-      <p className="niv-aide">Pour chaque plat, le nombre choisi à l'avance par les clients (facultatif).</p>
-      {niveaux.map((n, i) => {
+      <div className="fsect niv-section">Niveaux du menu
+        {concernes && <span className={`niv-etat${aChoisir ? '' : ' niv-etat-ok'}`} role="status">
+          <Icone nom={aChoisir ? 'alert' : 'check'} taille={14} />{aChoisir ? (aChoisir > 1 ? `${aChoisir} plats adaptés à choisir` : '1 plat adapté à choisir') : 'Tout est adapté'}</span>}</div>
+      <p className="niv-aide">Un temps à un seul plat se compte tout seul ; un nombre tapé à la main est gardé. Les plats à adapter se choisissent juste sous le plat concerné.</p>
+      {affiches.map((n, i) => {
         const { total, ecart } = totalNiveau(n, pax);
         const nom = n.nom || `niveau ${i + 1}`;
+        // les plats servis tels quels, dans l'ordre ; chacun suivi de ses plats adaptés
+        const bases = n.plats.map((p, j) => ({ p, j })).filter(x => !estRemplacant(n, x.p));
+        const deplacer = (rang: number, d: number) => {
+          const a = bases[rang]?.j, b = bases[rang + d]?.j;
+          if (a === undefined || b === undefined) return;
+          modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => x.plats[k === a ? b : k === b ? a : k] ?? q) }));
+        };
         return (
           <div key={i} className="niv">
             <div className="niv-tete">
@@ -304,52 +319,63 @@ function Niveaux({ niveaux, pax, profils, onChange }: { niveaux: Niveau[]; pax: 
               <button type="button" className="btn-rm" aria-label="Retirer ce niveau" onClick={() => { onChange(niveaux.filter((_, k) => k !== i)); }}><Icone nom="x" /></button>
             </div>
             {n.plats.length === 0 && <div className="ci-label" style={{ color: 'var(--gt)', marginBottom: '0.4rem' }}>Aucun plat pour le moment.</div>}
-            {n.plats.map((p, j) => {
-              const libelle = platAffiche(p, fichesRecette, fiches).nom;
-              const autres = n.plats.filter(q => clePlat(q) !== clePlat(p)).map(q => ({ valeur: clePlat(q), libelle: platAffiche(q, fichesRecette, fiches).nom }));
+            {bases.map(({ p, j }, rang) => {
+              const libelle = nomDe(p);
+              const autres = n.plats.filter(q => clePlat(q) !== clePlat(p)).map(q => ({ valeur: clePlat(q), libelle: nomDe(q) }));
               const voirLien = autres.length > 0 && (p.remplace !== undefined || lien === `${i}-${j}`);
-              const voirPour = personnes.length > 0 && (pour === `${i}-${j}`);
-              const basculerPour = (id: string) => { modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => {
-                if (k !== j) return q;
-                const c = { ...q };
-                const ids = q.pour ?? [];
-                const nouveau = ids.includes(id) ? ids.filter(y => y !== id) : [...ids, id];
-                if (nouveau.length) c.pour = nouveau; else delete c.pour;
-                return c;
-              }) })); };
+              const voirPour = avecRestriction.length > 0 && pour === `${i}-${j}`;
+              const adaptes = n.plats.map((q, k) => ({ q, k })).filter(x => estRemplacant(n, x.q) && x.q.remplace === clePlat(p));
+              const enAttente = attentes[i]?.[j] ?? [];
               return (
-                <Fragment key={j}>
-                <div className="ci niv-plat">
-                  <input className="fi2 niv-qte" type="number" min="1" step="1" placeholder="—" aria-label={`Nombre — ${libelle}`} value={p.qte ?? ''}
-                    onChange={e => { const v = e.target.value.trim(); modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => (k === j ? { ...q, qte: v ? Number(v) : null } : q)) })); }} />
-                  <span className="ci-label">{libelle}</span>
-                  <button type="button" className="btn-rm" aria-label="Monter" disabled={j === 0} onClick={() => { modifier(i, x => ({ ...x, plats: echanger(x.plats, j, -1) })); }}>↑</button>
-                  <button type="button" className="btn-rm" aria-label="Descendre" disabled={j === n.plats.length - 1} onClick={() => { modifier(i, x => ({ ...x, plats: echanger(x.plats, j, 1) })); }}>↓</button>
-                  {autres.length > 0 && <button type="button" className={`btn-rm${voirLien ? ' actif' : ''}`} aria-label={`Remplace un plat — ${libelle}`} aria-expanded={voirLien}
-                    onClick={() => { if (p.remplace !== undefined) modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => (k === j ? sansRemplace(q) : q)) })); setLien(voirLien ? null : `${i}-${j}`); }}>⇄</button>}
-                  {personnes.length > 0 && <button type="button" className={`btn-rm${p.pour?.length || voirPour ? ' actif' : ''}`} aria-label={`Pour qui — ${libelle}`} aria-expanded={voirPour}
-                    onClick={() => { setPour(voirPour ? null : `${i}-${j}`); }}><Icone nom="users" taille={18} /></button>}
-                  <button type="button" className="btn-rm" aria-label="Retirer ce plat" onClick={() => { modifier(i, x => ({ ...x, plats: x.plats.filter((_, k) => k !== j) })); }}><Icone nom="x" /></button>
-                </div>
-                {voirPour && <div className="niv-remplace niv-pour">
-                  <span>pour</span>
-                  <div className="allerg-picker">{personnes.map(x => {
-                    const coche = p.pour?.includes(x.id) ?? false;
+                <div key={j} className="niv-bloc">
+                  <div className="ci niv-plat">
+                    {champNombre(i, j, p, libelle)}
+                    <span className="ci-label">{libelle}</span>
+                    <button type="button" className="btn-rm" aria-label="Monter" disabled={rang === 0} onClick={() => { deplacer(rang, -1); }}>↑</button>
+                    <button type="button" className="btn-rm" aria-label="Descendre" disabled={rang === bases.length - 1} onClick={() => { deplacer(rang, 1); }}>↓</button>
+                    {autres.length > 0 && adaptes.length === 0 && <button type="button" className={`btn-rm${voirLien ? ' actif' : ''}`} aria-label={`Remplace un plat — ${libelle}`} aria-expanded={voirLien}
+                      onClick={() => { if (p.remplace !== undefined) modifierPlat(i, j, sansRemplace); setLien(voirLien ? null : `${i}-${j}`); }}>⇄</button>}
+                    {boutonPour(i, j, p, libelle, voirPour)}
+                    <button type="button" className="btn-rm" aria-label="Retirer ce plat" onClick={() => { retirer(i, j); }}><Icone nom="x" /></button>
+                  </div>
+                  {voirPour && choixPour(i, j, p)}
+                  {voirLien && <div className="niv-remplace">
+                    <span>à la place de</span>
+                    <Selecteur style={{ flex: 1 }} libelle={`Remplace — ${libelle}`} vide="Choisir le plat remplacé" options={autres} valeur={p.remplace ?? ''}
+                      onChange={v => { modifierPlat(i, j, q => (v ? { ...q, remplace: v } : sansRemplace(q))); setLien(null); }} />
+                  </div>}
+                  {adaptes.map(({ q, k }) => {
+                    const nomAdapte = nomDe(q);
+                    const qui = restrictionsServies(p, servisPar(q, personnes), fichesRecette, fiches);
+                    const liste = options(n, i, p, servisPar(q, personnes));
+                    const voir = avecRestriction.length > 0 && pour === `${i}-${k}`;
                     return (
-                      <div key={x.id} className={`allerg-chip${coche ? ' active' : ''}`} tabIndex={0} role="checkbox" aria-checked={coche}
-                        onClick={() => { basculerPour(x.id); }}
-                        onKeyDown={e => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); basculerPour(x.id); } }}>
-                        <span className="achk">{coche && <Icone nom="check" taille={12} />}</span>{x.libelle}
+                      <Fragment key={k}>
+                        <div className="niv-adapte niv-adapte-fait">
+                          {champNombre(i, k, q, nomAdapte)}
+                          <div className="niv-adapte-corps">
+                            <Selecteur className="niv-adapte-plat" libelle={`Plat adapté — ${nomAdapte}`} valeur={clePlat(q)} onChange={v => { changer(i, k, v); }}
+                              options={liste.some(o => o.valeur === clePlat(q)) ? liste : [{ valeur: clePlat(q), libelle: nomAdapte }, ...liste]} />
+                            <span className="niv-adapte-qui">{qui || `à la place de ${libelle}`}</span>
+                          </div>
+                          {boutonPour(i, k, q, nomAdapte, voir)}
+                          <button type="button" className="btn-rm" aria-label="Retirer ce plat" onClick={() => { retirer(i, k); }}><Icone nom="x" /></button>
+                        </div>
+                        {voir && choixPour(i, k, q)}
+                      </Fragment>
+                    );
+                  })}
+                  {enAttente.map(t => {
+                    const qui = restrictionsServies(p, [t], fichesRecette, fiches);
+                    return (
+                      <div key={t.id} className="niv-adapte niv-adapte-attente">
+                        <span className="niv-adapte-qui">{qui}</span>
+                        <Selecteur className="niv-adapte-choix" libelle={`Adapté avec — ${libelle}${enAttente.length > 1 ? ` (${qui})` : ''}`} vide="Choisir le plat" valeur=""
+                          options={options(n, i, p, [t])} onChange={v => { const plat = platDe(n, v); if (plat && t.id) modifier(i, x => servirA(x, clePlat(p), [t.id ?? ''], plat)); }} />
                       </div>
                     );
-                  })}</div>
-                </div>}
-                {voirLien && <div className="niv-remplace">
-                  <span>à la place de</span>
-                  <Selecteur style={{ flex: 1 }} libelle={`Remplace — ${libelle}`} vide="Choisir le plat remplacé" options={autres} valeur={p.remplace ?? ''}
-                    onChange={v => { modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => (k !== j ? q : v ? { ...q, remplace: v } : sansRemplace(q))) })); }} />
-                </div>}
-                </Fragment>
+                  })}
+                </div>
               );
             })}
             {total > 0 && <div className={`niv-total${ecart ? ' niv-ecart' : ''}`} role="note">

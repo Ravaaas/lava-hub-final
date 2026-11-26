@@ -557,7 +557,6 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
   await a.remplir('Autre allergie ou intolérance — ligne 3', 'gluten'); await a.clic('Ajouter');
   check('allergie libre : « gluten » coche l\'allergène Gluten, sans doublon', await a.voit('Curry · Gluten') && JSON.stringify(await puce('Gluten')) === '["true"]');
   await a.clic('Gluten');
-  check('formulaire : plats à adapter expliqués', await a.enOrdre(['À adapter · 2 sur 2', 'CASSOLETTE DE SAINT-JACQUES', 'Gluten, Curry +1 · 4 pers.', 'TARTE AU CITRON', 'Gluten · 3 pers.']), (await a.texte()).slice(-600));
   await a.remplir('Notes', '2 enfants');
   await a.remplir('Boissons précommandées', '3 magnums de Chablis\nEaux et cafés');
   check('règlement : rien reçu par défaut', await a.estActif('Rien reçu'));
@@ -565,13 +564,16 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
   // Niveaux recopiés du menu choisi ; nombre de chaque plat commandé à l'avance, total comparé au nombre de personnes
   check('niveaux du menu recopiés', await a.enOrdre(['Niveaux du menu', 'Aucun plat', 'CASSOLETTE DE SAINT-JACQUES', 'TARTE AU CITRON', 'Ajouter un niveau']) && !!(await a.champ('Nombre — TARTE AU CITRON'))
     && JSON.stringify(await Promise.all([0, 1, 2].map(async n => (await a.champ('Nom du niveau', n))?.valeur))) === JSON.stringify(['Partages', 'Plat', 'Dessert']));
+  // un temps à un seul plat se compte tout seul : 8 personnes moins les 4 que la cassolette contredit ; une ligne par personne à servir autrement, sous le plat
+  check('nombre calculé tout seul', (await a.champ('Nombre — CASSOLETTE DE SAINT-JACQUES'))?.valeur === '4' && (await a.champ('Nombre — TARTE AU CITRON'))?.valeur === '5' && await a.voit('Total : 4 / 8 pers. — il manque 4'));
+  check('plats à adapter choisis sous chaque plat', await a.enOrdre(['Niveaux du menu', '5 plats adaptés à choisir', 'CASSOLETTE DE SAINT-JACQUES', '1 gluten', 'Choisir le plat', '2 gluten · végétarien', '1 curry', 'Total : 4 / 8', 'TARTE AU CITRON', '1 gluten', '2 gluten', 'Boissons précommandées']), (await a.texte()).replace(/^[\s\S]*niveaux du menu/, '').slice(0, 500));
   await a.remplir('Nombre — CASSOLETTE DE SAINT-JACQUES', '5');
   check('total d\'un niveau : écart signalé', await a.attend('Total : 5 / 8 pers. — il manque 3'));
   await a.remplir('Nombre — CASSOLETTE DE SAINT-JACQUES', '9');
   m = await a.marque(); await a.clic('Enregistrer');
   check('nombre de plats : pas plus que le groupe', await a.notif(m, /plats : un entier entre 1 et 8/i) && a.ecritures('groupes', 'POST').length === 0);
   await a.remplir('Nombre — CASSOLETTE DE SAINT-JACQUES', '8');
-  check('total d\'un niveau juste', await a.attend('Total : 8 / 8 pers.') && !(await a.voit('il manque')));
+  check('total d\'un niveau juste', await a.attend('Total : 8 / 8 pers.'));
   await a.remplir('Nombre — TARTE AU CITRON', '6');
   // autant de niveaux que nécessaire
   await a.clic('Ajouter un niveau');
@@ -588,12 +590,16 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
   await a.clic('Pour qui — Cassolette sans gluten');
   await a.clic('1 pers. — Curry');
   check('pour qui : personne reliée au plat', JSON.stringify(await puce('1 pers. — Curry')) === '["true"]' && !(await puce('2 pers. — Gluten · Végétarien')).includes('true'));
-  check('remplacement : conflit adapté dans l\'encadré', await a.enOrdre(['À adapter · 1 sur 2', 'CASSOLETTE DE SAINT-JACQUES', 'Gluten, Curry +1 · 4 pers.', 'Cassolette sans gluten', 'TARTE AU CITRON', 'Gluten · 3 pers.', 'Choisir']), (await a.texte()).replace(/^[\s\S]*plats à adapter/, '').slice(0, 300));
-  // depuis l'encadré : choisir le plat adapté sur la ligne en conflit (et le retirer)
-  await a.remplir('Adapté avec — CASSOLETTE DE SAINT-JACQUES', 'Choisir');
-  check('encadré : retrait du plat adapté', await a.voit('À adapter · 2 sur 2'));
-  await a.remplir('Adapté avec — CASSOLETTE DE SAINT-JACQUES', 'Cassolette sans gluten');
-  check('encadré : plat adapté choisi depuis la ligne en conflit', await a.voit('À adapter · 1 sur 2') && await a.voit('à la place de'));
+  check('plat adapté : rangé sous son plat, compté pour les personnes reliées', await a.voit('4 plats adaptés à choisir') && (await a.champ('Nombre — Cassolette sans gluten'))?.valeur === '1'
+    && await a.enOrdre(['CASSOLETTE DE SAINT-JACQUES', 'Cassolette sans gluten', '1 curry', '1 gluten', 'Choisir le plat', '2 gluten · végétarien']));
+  // les autres personnes : le même plat choisi sur leur ligne (une seule ligne, nombre additionné)
+  await a.clic('Adapté avec — CASSOLETTE DE SAINT-JACQUES (1 gluten)'); await a.option('Cassolette sans gluten');
+  await a.clic('Adapté avec — CASSOLETTE DE SAINT-JACQUES'); await a.option('Cassolette sans gluten');
+  // nombre effacé : il redevient automatique
+  await a.remplir('Nombre — CASSOLETTE DE SAINT-JACQUES', '');
+  await page.evaluate(() => { const e = document.querySelector('input[aria-label="Nombre — CASSOLETTE DE SAINT-JACQUES"]'); e.focus(); e.blur(); });
+  check('niveau couvert : nombres automatiques, total juste', await a.attend('Total : 8 / 8 pers.') && (await a.champ('Nombre — CASSOLETTE DE SAINT-JACQUES'))?.valeur === '4'
+    && (await a.champ('Nombre — Cassolette sans gluten'))?.valeur === '4' && await a.voit('2 plats adaptés à choisir'));
   // montant de l'acompte (champ affiché dès que quelque chose est reçu) et référent du groupe
   await a.remplir("Montant de l'acompte (€)", 'trois cents');
   m = await a.marque(); await a.clic('Enregistrer');
@@ -614,7 +620,7 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
     && JSON.stringify(cree.corps.profils.map(({ id, ...p }) => p)) === JSON.stringify([{ nb: 1, allergenes: ['Gluten', 'Moutarde'], regimes: [] }, { nb: 2, allergenes: ['Gluten'], regimes: ['Végétarien'] }, { nb: 1, allergenes: ['Curry'], regimes: [] }])
     && cree.corps.boissons === '3 magnums de Chablis\nEaux et cafés' && cree.corps.reglement === 'acompte', JSON.stringify(cree && cree.corps));
   check('niveaux et quantités enregistrés', cree && JSON.stringify(cree.corps.niveaux) === JSON.stringify([
-    { nom: 'Plat', plats: [{ frId: 'r1', qte: 8 }, { text: 'Cassolette sans gluten', qte: null, remplace: 'r1', pour: [cree.corps.profils[2].id] }] }, { nom: 'Dessert', plats: [{ frId: 'r2', qte: 6 }, { text: 'Sorbet maison', qte: null }] }, { nom: 'Mignardises', plats: [{ text: 'Café gourmand', qte: 2 }] },
+    { nom: 'Plat', plats: [{ frId: 'r1', qte: 4 }, { text: 'Cassolette sans gluten', qte: 4, remplace: 'r1', pour: [2, 0, 1].map(i => cree.corps.profils[i].id) }] }, { nom: 'Dessert', plats: [{ frId: 'r2', qte: 6 }, { text: 'Sorbet maison', qte: null }] }, { nom: 'Mignardises', plats: [{ text: 'Café gourmand', qte: 2 }] },
   ]), JSON.stringify(cree && cree.corps.niveaux));
   check('alerte de conflit sur la carte du groupe', await a.attend('Anniversaire Leroy') && await a.voit('Conflit : TARTE AU CITRON (Gluten)') && !(await a.voit('Conflit : CASSOLETTE')));
   await a.clic('Anniversaire Leroy');
@@ -626,8 +632,8 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
   check('fiche groupe : boissons précommandées et règlement', await a.enOrdre(['Boissons précommandées', '3 magnums de Chablis', 'Eaux et cafés', 'Restrictions', 'Règlement', 'Acompte versé']));
   check('fiche groupe : référent, coordonnées et montant à l\'écran', await a.enOrdre(['Référent et règlement', 'Référent', 'Sophie Leroy', 'Règlement', 'Acompte versé · 250,50 €', 'Coordonnées du référent', 'sophie.leroy@exemple.fr', '06 11 22 33 44', 'Notes']));
   check('fiche groupe : salle et menu en tête', await a.voit('Menu Carte du soir') && await a.voit('Salle principale'));
-  check('fiche groupe : niveaux, quantités et totaux', await a.enOrdre(['Plat', '8 / 8 pers.', '8', 'CASSOLETTE DE SAINT-JACQUES', 'Dessert', '6 / 8 pers. · il manque 2', '6', 'TARTE AU CITRON', 'Mignardises', '2', 'Café gourmand']), (await a.texte()).slice(0, 600));
-  check('fiche groupe : personnes servies écrites en face du plat', await a.enOrdre(['Cassolette sans gluten', '1 gluten, 2 gluten · végétarien, 1 curry', 'Pour', 'Curry · 1 pers.', 'Dessert']) && !(await a.voit('à la place de CASSOLETTE')));
+  check('fiche groupe : niveaux, quantités et totaux', await a.enOrdre(['Plat', '8 / 8 pers.', '4', 'CASSOLETTE DE SAINT-JACQUES', '4', 'Cassolette sans gluten', 'Dessert', '6 / 8 pers. · il manque 2', '6', 'TARTE AU CITRON', 'Mignardises', '2', 'Café gourmand']), (await a.texte()).slice(0, 600));
+  check('fiche groupe : personnes servies écrites en face du plat, sans répétition', await a.enOrdre(['Cassolette sans gluten', '1 gluten, 2 gluten · végétarien, 1 curry', 'Dessert']) && !(await a.voit('Curry · 1 pers.')) && !(await a.voit('à la place de CASSOLETTE')));
   check('fiche groupe : plat sans nombre non affiché', !(await a.voit('Sorbet maison')));
   check('fiche groupe : pas de « modifié par »', !(await a.voit('modifié par')));
   // Impression : la fiche telle qu'à l'écran, sans les boutons ni le reste de l'app
@@ -640,7 +646,8 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
   check('modification : lignes d\'allergies reprises', await a.voit('Gluten · Moutarde') && await a.voit('Gluten · Végétarien') && (await a.champ('Nombre de personnes — ligne 2'))?.valeur === '2');
   check('modification : coordonnées et montant repris', (await a.champ('Email du référent'))?.valeur === 'sophie.leroy@exemple.fr' && (await a.champ("Montant de l'acompte (€)"))?.valeur === '250,5');
   await a.remplir('Nombre de personnes', '10');
-  check('modification : niveaux et quantités repris', await a.attend('Total : 8 / 10 pers. — il manque 2') && await a.voit('Café gourmand'), (await a.texte()).replace(/^[\s\S]*niveaux du menu/, '').slice(0, 800));
+  check('modification : niveaux repris, nombres automatiques à jour, nombre tapé gardé', await a.attend('Total : 10 / 10 pers.') && (await a.champ('Nombre — CASSOLETTE DE SAINT-JACQUES'))?.valeur === '6'
+    && (await a.champ('Nombre — TARTE AU CITRON'))?.valeur === '6' && await a.voit('Café gourmand'), (await a.texte()).replace(/^[\s\S]*niveaux du menu/, '').slice(0, 800));
   await a.remplir('Menu', '3 temps');
   check('changer de menu : confirmation avant de remplacer les niveaux', await a.voit('Remplacer les niveaux'));
   await a.clic('Annuler');
@@ -671,12 +678,12 @@ scenario('Groupes', { anciensMenus: true }, async (a, page) => {
   await a.remplir('Nombre — CASSOLETTE DE SAINT-JACQUES', '15');
   await a.clic('Ajouter une personne'); await a.clic('Gluten'); await a.clic('Enregistrer');
   const sm = await a.attendEcriture('groupes', 'POST');
-  check('menu sur mesure enregistré', sm && sm.corps.menu_id === null && JSON.stringify(sm.corps.niveaux) === JSON.stringify([{ nom: 'Entrée', plats: [{ frId: 'r1', qte: 15 }] }, { nom: 'Plat', plats: [{ text: 'Pain maison', qte: null }] }])
+  check('menu sur mesure enregistré', sm && sm.corps.menu_id === null && JSON.stringify(sm.corps.niveaux) === JSON.stringify([{ nom: 'Entrée', plats: [{ frId: 'r1', qte: 14 }] }, { nom: 'Plat', plats: [{ text: 'Pain maison', qte: 15 }] }])
     && JSON.stringify(sm.corps.plats_sur_mesure) === JSON.stringify([{ frId: 'r1' }, { text: 'Pain maison' }]), JSON.stringify(sm && sm.corps));
   check("sur mesure : conflit avec l'allergie", await a.attend('Cocktail Petit') && await a.voit('Conflit : CASSOLETTE DE SAINT-JACQUES (Gluten)'));
   await a.clic('Cocktail Petit');
-  check('sur mesure : niveaux sur la fiche, plat sans nombre marqué –', await a.attend('Pain maison') && await a.voit('Menu sur mesure') && !(await a.voit('Menu choisi'))
-    && await a.enOrdre(['Entrée', '15 / 15 pers.', '15', 'CASSOLETTE DE SAINT-JACQUES', 'Plat', '–', 'Pain maison']));
+  check('sur mesure : niveaux et nombres sur la fiche', await a.attend('Pain maison') && await a.voit('Menu sur mesure') && !(await a.voit('Menu choisi'))
+    && await a.enOrdre(['Entrée', '14 / 15 pers. · il manque 1', '14', 'CASSOLETTE DE SAINT-JACQUES', 'Plat', '15 / 15 pers.', '15', 'Pain maison']));
 });
 
 scenario('Équipe', {}, async (a) => {
@@ -912,20 +919,21 @@ scenario('Groupes alternatives', {}, async (a) => {
   await a.clic('Nouveau groupe');
   await a.remplir('Nom du groupe', 'Déjeuner Roux'); await a.remplir('Nombre de personnes', '8');
   await a.remplir('Plat libre (Entrée)', 'Tartare de veau'); await a.clic('Libre', 0);
-  await a.remplir('Nombre — Tartare de veau', '8');
+  check('seul plat du temps : tout le groupe', (await a.champ('Nombre — Tartare de veau'))?.valeur === '8');
   await a.clic('Ajouter une personne'); await a.clic('Sans viande');
-  check('plat à adapter : le régime sans viande trouve le veau', await a.attend('Sans viande · 1 pers.') && await a.voit('À adapter · 1 sur 1'));
+  check('plat à adapter : le régime sans viande trouve le veau', await a.attend('1 plat adapté à choisir') && await a.enOrdre(['Tartare de veau', '1 sans viande', 'Choisir le plat', 'Total : 7 / 8'])
+    && (await a.champ('Nombre — Tartare de veau'))?.valeur === '7');
   await a.clic('Adapté avec — Tartare de veau');
   check('alternatives proposées automatiquement, en tête de la liste', await a.voit('Suggestions') && await a.enOrdre(['Suggestions', 'CASSOLETTE DE SAINT-JACQUES']) && !(await a.existe('ANCIEN PLAT')));
   await a.option('CASSOLETTE DE SAINT-JACQUES');
-  check('un clic : plat ajouté, nombre retiré du plat en conflit, total juste', await a.attend('Tout est adapté') && (await a.champ('Nombre — Tartare de veau'))?.valeur === '7'
+  check('un clic : plat ajouté sous le plat, nombres et total justes', await a.attend('Tout est adapté') && (await a.champ('Nombre — Tartare de veau'))?.valeur === '7'
     && (await a.champ('Nombre — CASSOLETTE DE SAINT-JACQUES'))?.valeur === '1' && await a.voit('Total : 8 / 8 pers.'));
-  check('conflit réglé : l\'alternative s\'écrit sur la ligne', await a.voit('Tout est adapté'));
+  check('conflit réglé : l\'alternative s\'écrit sous le plat', await a.enOrdre(['Tartare de veau', 'CASSOLETTE DE SAINT-JACQUES', '1 sans viande', 'Total : 8 / 8']));
   await a.clic('Enregistrer');
   const cree = await a.attendEcriture('groupes', 'POST');
   await a.clic('Déjeuner Roux');
   check('fiche : « 1 sans viande » en face du plat de remplacement', await a.enOrdre(['CASSOLETTE DE SAINT-JACQUES', '1 sans viande']) && !(await a.voit('à la place de')), (await a.texte()).slice(0, 400));
-  check('alternative enregistrée, liée au plat remplacé', cree && JSON.stringify(cree.corps.niveaux[0]) === JSON.stringify({ nom: 'Entrée', plats: [{ text: 'Tartare de veau', qte: 7 }, { frId: 'r1', qte: 1, remplace: 'Tartare de veau' }] }), JSON.stringify(cree && cree.corps.niveaux));
+  check('alternative enregistrée, liée au plat remplacé', cree && JSON.stringify(cree.corps.niveaux[0]) === JSON.stringify({ nom: 'Entrée', plats: [{ text: 'Tartare de veau', qte: 7 }, { frId: 'r1', qte: 1, remplace: 'Tartare de veau', pour: [cree.corps.profils[0].id] }] }), JSON.stringify(cree && cree.corps.niveaux));
 });
 
 scenario('Groupes choix dans la carte', {}, async (a) => {
@@ -934,19 +942,20 @@ scenario('Groupes choix dans la carte', {}, async (a) => {
   await a.clic('Nouveau groupe');
   await a.remplir('Nom du groupe', 'Dîner Blanc'); await a.remplir('Nombre de personnes', '8');
   await a.remplir('Plat libre (Entrée)', 'Tartare de veau'); await a.clic('Libre', 0);
-  await a.remplir('Nombre — Tartare de veau', '8');
+  await a.remplir('Nombre — Tartare de veau', '6');
   await a.clic('Ajouter une personne'); await a.clic('Sans viande');
-  await a.attend('Sans viande · 1 pers.');
+  await a.attend('1 plat adapté à choisir');
+  check('nombre tapé à la main : jamais écrasé', (await a.champ('Nombre — Tartare de veau'))?.valeur === '6');
   // la liste « Adapté avec » propose tous les plats de la carte actuelle (Carte, Partages), jamais les fiches archivées
   await a.clic('Adapté avec — Tartare de veau');
   check('liste complète : plats de la carte, sans les archivés', await a.existe('HOUMOUS BETTERAVE') && await a.existe('TARTE AU CITRON') && await a.existe('CASSOLETTE DE SAINT-JACQUES')
     && !(await a.existe('ANCIEN PLAT')));
   await a.option('HOUMOUS BETTERAVE');
   check('plat choisi dans la liste : ajouté, lié, nombre retiré du plat en conflit', await a.attend('Tout est adapté') && await a.voit('HOUMOUS BETTERAVE')
-    && (await a.champ('Nombre — Tartare de veau'))?.valeur === '7' && (await a.champ('Nombre — HOUMOUS BETTERAVE'))?.valeur === '1' && await a.voit('Total : 8 / 8 pers.'));
+    && (await a.champ('Nombre — Tartare de veau'))?.valeur === '6' && (await a.champ('Nombre — HOUMOUS BETTERAVE'))?.valeur === '1' && await a.voit('Total : 7 / 8 pers. — il manque 1'));
   await a.clic('Enregistrer');
   const cree = await a.attendEcriture('groupes', 'POST');
-  check('choix enregistré, lié au plat remplacé', cree && JSON.stringify(cree.corps.niveaux[0]) === JSON.stringify({ nom: 'Entrée', plats: [{ text: 'Tartare de veau', qte: 7 }, { frId: 'r3', qte: 1, remplace: 'Tartare de veau' }] }), JSON.stringify(cree && cree.corps.niveaux));
+  check('choix enregistré, lié au plat remplacé', cree && JSON.stringify(cree.corps.niveaux[0]) === JSON.stringify({ nom: 'Entrée', plats: [{ text: 'Tartare de veau', qte: 6 }, { frId: 'r3', qte: 1, remplace: 'Tartare de veau', pour: [cree.corps.profils[0].id] }] }), JSON.stringify(cree && cree.corps.niveaux));
 });
 
 scenario('Journal', {}, async (a) => {

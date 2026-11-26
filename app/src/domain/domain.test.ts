@@ -4,14 +4,14 @@ import { identifiantPour, profilsClasses, verifierMotDePasse, postesProposes, et
 import { diffFiche, lireConditionnement, quantiteAffichee, quantitePour } from './fiches';
 import { aPortionMenu, allergenesDesElements, diffFicheRecette, elementsResolus, grammageDe } from './fichesRecette';
 import { lignesJournal, libelleJour } from './journal';
-import { alertesGroupe, alertesMenu, allergieSaisie, estAllergieLibre, lierRemplacant, libelleProfil, personnesDuPlat, platsCommandes, resumeAlertes, niveauxAEnregistrer, niveauxDuGroupe, niveauxDuMenu, platsDuMenu, servicesAffiches, servicesAEnregistrer, totalNiveau } from './menus';
+import { alertesGroupe, alertesMenu, allergieSaisie, estAllergieLibre, libelleProfil, marquerNombresSaisis, repartirNombres, resteAAdapter, servirA, personnesDuPlat, platsCommandes, resumeAlertes, niveauxAEnregistrer, niveauxDuGroupe, niveauxDuMenu, platsDuMenu, servicesAffiches, servicesAEnregistrer, totalNiveau } from './menus';
 import { deplacer, zoneCadree, dejaCadree, CADRAGE_CENTRE } from './photo';
 import { contactsUniques, csvContacts, erreurGroupe, profilsAEnregistrer, profilsDepuisAnciens, resumeProfils, euros, groupesEnConflit, groupesFiltres, libelleMontant, libelleReglement, lireMontant, lireReglement, montantSaisi } from './groupes';
 import { normNom } from './texte';
 import { categorieProposee, cleProduit, erreurPerte, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
 import { scriptPrincipal } from './version';
 import { comparer, grammageYk, libelleVersion, nbEcarts, normaliser, platsYokitup, portionDeVersion, proposerLiens, reprendreGrammages, ressemblance, trierRelies, compteRelies, versionDeReference, type RecetteYk } from './yokitup';
-import type { Fiche, FicheRecette, Groupe, Membre, Menu, Profil, ProfilConnexion } from './types';
+import type { Fiche, FicheRecette, Groupe, Membre, Menu, Niveau, Profil, ProfilConnexion } from './types';
 
 const fiche = (id: string, nom: string, allergenes: string[] = [], extra: Partial<Fiche> = {}): Fiche =>
   ({ id, nom, categorie: '', quantite_nette: '', conditionnement: [], allergenes, ingredients: [], process: [], ...extra });
@@ -208,8 +208,27 @@ describe('groupes', () => {
     expect(libelleProfil(profils[1] as Profil)).toBe('Gluten');
     expect(personnesDuPlat({ texte: 'X', qte: null }, profils)).toEqual([]);
     expect(niveauxAEnregistrer([{ nom: 'P', plats: [{ texte: 'R', qte: 1, pour: ['a', 'zz'] }, { texte: 'S', qte: 1, pour: ['zz'] }] }], [], [profils[0] as Profil])).toEqual([{ nom: 'P', plats: [{ texte: 'R', qte: 1, pour: ['a'] }, { texte: 'S', qte: 1 }] }]);
-    // le lien « remplace » retiré garde les personnes liées
-    expect(lierRemplacant([{ nom: 'P', plats: [{ texte: 'A', qte: 1 }, { texte: 'B', qte: 1, remplace: 'A', pour: ['a'] }] }], 'A', '')[0]?.plats[1]).toEqual({ texte: 'B', qte: 1, pour: ['a'] });
+  });
+  it('nombres automatiques : plat seul = personnes sans conflit, plat adapté = personnes reliées, jamais sur un nombre tapé', () => {
+    const profils = [{ id: 'v', nb: 1, allergenes: [], regimes: ['Sans viande'] }, { id: 'g', nb: 2, allergenes: ['Gluten'], regimes: [] }];
+    const vide = { nom: 'Temps 1', plats: [{ texte: 'Tartare de veau', qte: null }] };
+    const repartir = (n: Niveau, pax = 11) => repartirNombres([n], pax, profils, [], [])[0] as Niveau;
+    expect(repartir(vide).plats[0]?.qte).toBe(10);
+    expect(repartir(vide, 0).plats[0]?.qte).toBeNull();
+    expect(repartir({ nom: '', plats: [{ texte: 'Tartare de veau', qte: 7, saisi: true }] }).plats[0]?.qte).toBe(7);
+    // deux plats au choix : rien n'est deviné
+    expect(repartir({ nom: '', plats: [{ texte: 'Tartare de veau', qte: null }, { texte: 'Salade', qte: null }] }).plats.map(p => p.qte)).toEqual([null, null]);
+    expect(resteAAdapter(vide, vide.plats[0] as Niveau['plats'][number], profils, [], []).map(p => p.id)).toEqual(['v']);
+    const servi = repartir(servirA(vide, 'Tartare de veau', ['v'], { texte: 'Betterave' }));
+    expect(servi.plats).toEqual([{ texte: 'Tartare de veau', qte: 10 }, { texte: 'Betterave', qte: 1, remplace: 'Tartare de veau', pour: ['v'] }]);
+    expect(totalNiveau(servi, 11)).toEqual({ total: 11, ecart: 0 });
+    expect(resteAAdapter(servi, servi.plats[0] as Niveau['plats'][number], profils, [], [])).toEqual([]);
+    // le même plat choisi pour d'autres personnes : une seule ligne
+    expect(servirA(servi, 'Tartare de veau', ['g'], { texte: 'Betterave' }).plats.slice(1)).toMatchObject([{ pour: ['v', 'g'] }]);
+    // groupe rouvert : seul un nombre différent du calcul est considéré comme tapé à la main
+    expect(marquerNombresSaisis([servi], 11, profils, [], [])[0]?.plats.some(p => p.saisi)).toBe(false);
+    expect(marquerNombresSaisis([{ nom: '', plats: [{ texte: 'Tartare de veau', qte: 6 }] }], 11, profils, [], [])[0]?.plats[0]?.saisi).toBe(true);
+    expect(niveauxAEnregistrer([{ nom: 'P', plats: [{ texte: 'A', qte: 6, saisi: true }] }], [])).toEqual([{ nom: 'P', plats: [{ texte: 'A', qte: 6 }] }]);
   });
   it('brouillon : seuls nom et date exigés, plats sans nombre masqués sur la fiche', () => {
     const base = { nom: 'Cocktail', date: '2026-12-01', pax: 0 };
@@ -250,12 +269,6 @@ describe('groupes', () => {
     expect(alertesMenu(niveaux(null), profils, frs, [])[0]?.adapte).toBe(true);
     expect(alertesMenu(niveaux(1), profils, frs, [])[0]?.adapte).toBe(false);
     expect(resumeAlertes(alertesMenu(niveaux(1), profils, frs, []))).toBe('Conflit : BŒUF AXURIA (Gluten) +1');
-    // choix depuis l'encadré : un seul remplaçant à la fois, retirable
-    const lie = lierRemplacant(niveaux(null), 'b', 'b');
-    expect(lie[0]?.plats.map(p => p.remplace)).toEqual([undefined, undefined]);
-    const base = [{ nom: 'T', plats: [{ frId: 'b', qte: 9 }, { texte: 'X', qte: 2 }, { texte: 'Y', qte: 1, remplace: 'b' }] }];
-    expect(lierRemplacant(base, 'b', 'X')[0]?.plats.map(p => p.remplace)).toEqual([undefined, 'b', undefined]);
-    expect(lierRemplacant(base, 'b', '')[0]?.plats.map(p => p.remplace)).toEqual([undefined, undefined, undefined]);
     // lien vers un plat retiré du niveau, ou vers lui-même : effacé à l'enregistrement
     const propres = niveauxAEnregistrer([{ nom: 'T', plats: [{ texte: 'A', qte: null, remplace: 'b' }, { texte: 'B', qte: null, remplace: 'B' }, { texte: 'C', qte: 1, remplace: 'A' }] }], frs);
     expect(propres).toEqual([{ nom: 'T', plats: [{ texte: 'A', qte: null }, { texte: 'B', qte: null }, { texte: 'C', qte: 1, remplace: 'A' }] }]);

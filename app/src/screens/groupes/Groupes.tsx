@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ContactGroupe, Groupe } from '../../domain/types';
-import { alertesGroupe, clePlat, libelleProfil, niveauxDuGroupe, personnesDuPlat, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, totalNiveau } from '../../domain/menus';
+import { alertesGroupe, clePlat, libelleProfil, niveauxDuGroupe, personnesDuPlat, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, servisPar, totalNiveau } from '../../domain/menus';
 import { AlertesMenu } from './AlertesMenu';
 import { contactsUniques, csvContacts, dateCourte, dateLongue, erreurGroupe, euros, groupesFiltres, libelleReglement } from '../../domain/groupes';
 import { contient, heureFr, pluriel } from '../../domain/texte';
@@ -150,10 +150,11 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
                 <div className="fdoc-steps">{platsCommandes(n).map((p, k) => {
                   const d = platAffiche(p, fichesRecette, fiches);
                   const risques = d.allergenes.filter(a => g.allergenes.includes(a));
-                  const pour = personnesDuPlat(p, g.profils);
                   // plat de remplacement : « 1 sans viande » (qui le mange) ; à défaut, le plat qu'il remplace
                   const remplace = p.remplace === undefined ? undefined : n.plats.find(q => clePlat(q) === p.remplace);
-                  const servi = remplace ? restrictionsServies(remplace, g.profils, fichesRecette, fiches) || `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '';
+                  const qui = remplace ? restrictionsServies(remplace, servisPar(p, g.profils), fichesRecette, fiches) : '';
+                  const servi = remplace ? qui || `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '';
+                  const pour = qui ? [] : personnesDuPlat(p, g.profils);   // « 1 sans viande » le dit déjà
                   return (
                     <div key={k} className="fdoc-step">
                       {avecQte

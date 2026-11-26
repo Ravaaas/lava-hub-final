@@ -56,6 +56,8 @@ export type PlatCompte = Plat & {
   remplace?: string;
   /** Personnes (id des lignes d'allergies et régimes) servies avec ce plat : écrites en face du plat sur la fiche. */
   pour?: string[];
+  /** Formulaire seulement, jamais enregistré : nombre tapé à la main, que le calcul automatique ne touche plus. */
+  saisi?: boolean;
 };
 /** Niveau du menu d'un groupe (Entrée, Plat, Dessert…), copié du menu choisi ou composé pour le groupe. */
 export interface Niveau { nom: string; plats: PlatCompte[] }

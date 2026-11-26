@@ -20,7 +20,8 @@ Projet « LAVA HUB », ref `qmvxmxzsmpigvseuidcd`, eu-west-1. La base est la sou
 Fiche groupe : date, pax, salle, menu, allergies, régimes.
 - `niveaux` jsonb `[{nom, plats:[{frId|text, qte, remplace?}]}]` : niveaux du menu du groupe (copiés du menu choisi puis modifiables) et nombre de chaque plat commandé. Vide = anciens groupes (menu choisi ou `plats_sur_mesure`). `supabase/sql/groupes-niveaux.sql`.
   - `pour` = id des lignes de `profils` servies avec ce plat (écrites en face du plat sur la fiche ; `profils[].id` donné à chaque ligne).
-  - `remplace` = clé (frId ou texte) du plat du même niveau qu'il remplace pour les allergiques (conflit « adapté » dans l'encadré).
+  - `remplace` = clé (frId ou texte) du plat du même niveau qu'il remplace pour les allergiques ; sur la fiche, « 1 sans viande » ne nomme que les personnes de son `pour` (toutes s'il est vide), et la ligne « Pour » n'est alors pas répétée.
+  - Formulaire : nombres calculés (`repartirNombres` : seul plat d'un niveau = pax moins les personnes en conflit ; plat adapté = personnes de son `pour`), jamais sur un nombre tapé à la main (`saisi`, jamais enregistré ; à la réouverture, un nombre différent du calcul est tenu pour tapé, `marquerNombresSaisis`).
   - La fiche n'affiche que les plats avec un nombre dès qu'un nombre est saisi dans le niveau (`platsCommandes`).
 - `profils` jsonb `[{nb, allergenes, regimes}]` : une ligne par personne (ou personnes identiques) ; `allergenes` peut contenir des allergies libres (hors des 13, ex. « Kiwi »), cherchées dans le nom, les éléments et les ingrédients des fiches du plat (`alertesMenu`). Vide = ancien groupe, lu depuis les colonnes texte `allergenes`/`regimes` (« Gluten (2) »), toujours réécrites avec le résumé. `supabase/sql/groupes-profils.sql`.
 - `reglement` (aucun/empreinte/acompte/regle) et `boissons` (texte libre) : `supabase/sql/groupes-reglement-boissons.sql`.

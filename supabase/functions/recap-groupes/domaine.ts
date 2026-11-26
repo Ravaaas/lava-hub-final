@@ -321,11 +321,14 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
           const d = platAffiche(p, frs);
           // plat de remplacement : « 1 sans viande » (qui le mange) ; à défaut, le plat qu'il remplace
           const remplacePlat = p.remplace === undefined ? undefined : n.plats.find((q) => clePlat(q) === p.remplace);
-          const remplace = remplacePlat ? restrictionsServies(remplacePlat, g.profils, frs, fiches) || `à la place de ${platAffiche(remplacePlat, frs).nom}` : "";
+          // seules les personnes reliées à ce plat sont nommées (toutes s'il n'en a pas)
+          const servis = p.pour?.length ? g.profils.filter((x) => x.id !== undefined && p.pour?.includes(x.id)) : g.profils;
+          const qui = remplacePlat ? restrictionsServies(remplacePlat, servis, frs, fiches) : "";
+          const remplace = remplacePlat ? qui || `à la place de ${platAffiche(remplacePlat, frs).nom}` : "";
           return {
             numero: avecQte ? (p.qte === null ? "–" : String(p.qte)) : String((debuts[i] ?? 0) + k + 1),
             nom: d.nom, remplace,
-            pour: personnesDuPlat(p, g.profils).map((x) => `${libelleProfil(x)} · ${x.nb} pers.`),
+            pour: qui ? [] : personnesDuPlat(p, g.profils).map((x) => `${libelleProfil(x)} · ${x.nb} pers.`),   // « 1 sans viande » le dit déjà
             risques: d.allergenes.filter((a) => g.allergenes.includes(a)).map((a) => `${a} × ${g.effectifs[a] ?? 1}`),
           };
         }),
