@@ -109,7 +109,7 @@ export interface Database {
       // Ratio (supabase/sql/ratio.sql) : admin seulement, lecture comprise. Coûts calculés par la fonction « yokitup ».
       yokitup_couts: Table<{ recette_id: string; cout: number | null; manquants: string[]; lu_le: string }, 'recette_id'>;
       ratio_regles: Table<{ id: number; coefficient: number; tva: number; perte: number; modifie_par: string | null; modifie_le: string }>;
-      ratio_menus: Table<{ id: string; nom: string; menu_hub: string; version: string; prix_ttc: number; temps: Json; ordre: number; modifie_par: string | null; modifie_le: string }, 'id' | 'nom' | 'menu_hub' | 'version' | 'prix_ttc'>;
+      ratio_menus: Table<{ id: string; nom: string; menu_hub: string; version: string; prix_ttc: number; temps: Json; plats: Json; ordre: number; modifie_par: string | null; modifie_le: string }, 'id' | 'nom' | 'menu_hub' | 'version' | 'prix_ttc'>;
       ratio_carte: Table<{ plat: string; prix_ttc: number; modifie_par: string | null; modifie_le: string }, 'plat' | 'prix_ttc'>;
       yokitup_synchros: Table<{ id: number; le: string; par: string | null; recettes: number; ok: boolean; message: string | null }>;
       // Fiche allergènes imprimée de chaque menu (supabase/sql/allergenes-menus.sql) ; imprime_le et imprime_par remplis par la base.

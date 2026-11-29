@@ -849,7 +849,7 @@ scenario('Ratio', { ratio: true }, async (a, page, base) => {
   await a.touche('Prix réel — CASSOLETTE ST JACQUES', 'Enter');
   const prix = await a.attendEcriture('ratio_carte', 'POST');
   check('prix réel enregistré', prix && prix.corps.plat === 'CASSOLETTE ST JACQUES' && prix.corps.prix_ttc === 19, JSON.stringify(prix && prix.corps));
-  check('coefficient réel et pastille rouge sous 4,5 ; alerte mise à jour', await a.attend('4,11') && await a.attend('1 menu hors budget · 1 plat de la carte hors budget') && !(await a.voit('prix de la carte à saisir')));
+  check('coefficient réel et pastille rouge sous 4,5 ; alerte mise à jour', await a.attend('4,11') && await a.attend('1 menu hors budget · 1 plat hors budget') && !(await a.voit('prix de la carte à saisir')));
   check('prix inscrit au journal', a.ecritures('audit_log', 'POST').some(e => e.corps.action === 'prix carte (Ratio)' && JSON.stringify(e.corps.detail).includes('19,00 €')));
   // Budgets modifiables, prix de vente compris
   await a.clic('Modifier', 0);
@@ -857,6 +857,7 @@ scenario('Ratio', { ratio: true }, async (a, page, base) => {
   await a.remplir('Budget Temps 3 (€)', '4,50');
   await a.clic('Enregistrer');
   const menu = await a.attendEcriture('ratio_menus', 'POST');
+  check('les autres menus restent affichés après l\'enregistrement', await a.attend('Menu soir 3 temps') && await a.voit('Menu midi'));
   check('budget enregistré', menu && menu.corps.id === 'soir5' && menu.corps.prix_ttc === 75 && menu.corps.temps[2].budget === 4.5 && menu.corps.temps.length === 5, JSON.stringify(menu && menu.corps));
   check('nouveau budget appliqué au temps et au menu entier', await a.attend('14,73 €') && await a.enOrdre(['Temps 3', 'CASSOLETTE DE SAINT-JACQUES', '3,90 €', '4,2']) && await a.enOrdre(['Menu entier', '19,50 €', '14,73 €']));
   const imp = await a.imprime('Imprimer');
@@ -869,6 +870,29 @@ scenario('Ratio', { ratio: true }, async (a, page, base) => {
   base.db.yokitup_couts.find(c => c.recette_id === 'yk2').cout = 0.5;   // cassolette Menu à 0,50 € : le 5 temps revient dans son budget
   await a.onglet('Ratio'); await a.onglet('Menus');
   check('plus rien hors budget : plus d\'alerte', await a.attendClic('Menus') && !(await a.existe('plat hors budget')) && await a.existe('Ratio'));
+});
+
+scenario('Ratio — suppléments et hors formule', { ratio: true }, async (a) => {
+  check('connexion admin', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
+  await a.onglet('Ratio');
+  check('sans supplément saisi : pas de conseil dans le tableau (il est dans la fenêtre du menu)', !(await a.voit('conseillé +13')));
+  await a.clic('Modifier', 0);
+  check('fenêtre du menu : supplément conseillé pour un plat qui dépasse son temps (3,90 € pour 1,42 € → +13 €)', await a.attend('conseillé +13,00 €'));
+  await a.clic('Annuler');
+  await a.clic('Modifier', 2);
+  check('fenêtre du menu midi : un réglage par plat', !!(await a.champ('Supplément — TARTE AU CITRON')) && !!(await a.champ('Prix hors formule — Plat du jour')));
+  await a.remplir('Supplément — TARTE AU CITRON', '2');
+  await a.remplir('Prix hors formule — Plat du jour', '20');
+  await a.remplir('Recette Yokitup — Plat du jour', 'CASSOLETTE ST JACQUES');
+  await a.clic('Enregistrer');
+  const e = await a.attendEcriture('ratio_menus', 'POST');
+  const pl = e && e.corps.plats;
+  check('réglages des plats enregistrés avec le menu', e && e.corps.id === 'midi' && pl.r2.supplement === 2 && pl['Plat du jour'].horsFormule === 20 && pl['Plat du jour'].yokitup === 'CASSOLETTE ST JACQUES', JSON.stringify(pl));
+  check('supplément : budget du plat agrandi (1,42 € + 0,38 €)', await a.attend('+2 €') && await a.enOrdre(['TARTE AU CITRON', '+2 €', '1,10 €', '1,81 €']) && !(await a.voit('+2 € · conseillé')));
+  check('hors formule : vérifié comme à la carte (prix ÷ coût, recette CARTE)', await a.enOrdre(['Plat du jour', 'hors formule', '4,20 €', '20,00 €', 'coef. 4,33']));
+  const ok = await a.attend('1 menu hors budget · 1 plat hors budget') && await a.existe('Plat du jour hors formule · coef. 4,33');
+  check('hors formule compté comme un plat hors budget', ok, ok ? '' : (await a.texte()).slice(0, 400));
+  check('réglages inscrits au journal', a.ecritures('audit_log', 'POST').some(x => x.corps.action === 'budgets (Ratio)' && JSON.stringify(x.corps.detail).includes('hors formule 20,00 €')));
 });
 
 scenario('Ratio — réservé à l\'admin', { ratio: true }, async (a, page, base) => {

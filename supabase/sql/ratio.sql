@@ -7,7 +7,7 @@
 --
 --   yokitup_couts   coût matière de chaque recette Yokitup, recalculé par l'Edge Function « yokitup » à chaque lecture
 --   ratio_regles    coefficient (4,5), TVA (10 %), perte incluse (5 %) : une seule ligne
---   ratio_menus     prix TTC et budget de chaque temps des menus soir 5 temps, soir 3 temps et midi
+--   ratio_menus     prix TTC et budget de chaque temps des menus soir 5 temps, soir 3 temps et midi ; suppléments et plats hors formule (plats)
 --   ratio_carte     prix de vente TTC réel de chaque plat de la carte (plat Yokitup)
 
 create table if not exists public.yokitup_couts (
@@ -37,6 +37,11 @@ create table if not exists public.ratio_menus (
   modifie_par text,
   modifie_le timestamptz not null default now()
 );
+
+-- Réglages par plat d'un menu (ajouté le 2026-11-27) : { "<id fiche ou texte du plat>": { "supplement": 5, "horsFormule": 14, "yokitup": "HORBI/FRAISE ORIGAN" } }
+alter table public.ratio_menus add column if not exists plats jsonb not null default '{}'::jsonb;
+alter table public.ratio_menus drop constraint if exists ratio_menus_plats_objet;
+alter table public.ratio_menus add constraint ratio_menus_plats_objet check (jsonb_typeof(plats) = 'object');
 
 create table if not exists public.ratio_carte (
   plat text primary key,                                      -- plat Yokitup (nom sans « (CARTE) »)

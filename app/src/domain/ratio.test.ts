@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ACTION, ancreCarte, carteARelier, apresPerte, BUDGETS_DE_DEPART, coefficient, ecartEuros, euros, lireMontant, pastille, plafondMatiere, prixConseille, recettesARanger, recettesCarte,
+import { ACTION, ancreCarte, budgetSupplement, carteARelier, supplementConseille, apresPerte, BUDGETS_DE_DEPART, coefficient, ecartEuros, euros, lireMontant, pastille, plafondMatiere, prixConseille, recettesARanger, recettesCarte,
   REGLES_DE_DEPART as R, resume, totalBudgets, verifierCarte, verifierMenu, type BudgetMenu, type RecetteRatio } from './ratio';
 import type { FicheRecette, Menu } from './types';
 
@@ -140,6 +140,43 @@ describe('vérification de la carte', () => {
     const r = resume([serre], []);
     expect(r.horsBudget.map(x => `${x.nom} · ${x.ou}`)).toEqual([`Menu soir 3 temps · ${ecartEuros(6.71 - 6.9 * 0.95)}`]);
     expect(r.horsBudget[0]?.menu).toBe(true);
+  });
+});
+
+describe('suppléments et plats hors formule (menu midi)', () => {
+  const frsM = [...frs, fr('stj', 'SAINT-JACQUES, CHOU-FLEUR'), fr('riz', 'RIZ AU LAIT COCO')];
+  const liensM = new Map([...liens, ['STJ', 'stj'], ['RIZ', 'riz']]);
+  const recM = [...recettes.filter(x => x.id !== 'v1'), rec('v2', 'VEAU', 'LUNCH', 2.24), rec('s2', 'STJ', 'LUNCH', 3.9), rec('r2', 'RIZ', 'LUNCH', 1.16),
+    rec('hb1', 'HORBI', 'SANS PAIN', 1.75, ['RECETTE CARTE']), rec('hb2', 'HORBI', 'AVEC PAIN', 2.69, ['RECETTE CARTE'])];
+  const lunch: Menu[] = [{ id: 'l', nom: 'Lunch', services: [{ nom: 'Entrée', plats: [{ frId: 'veau' }] }, { nom: 'Plat', plats: [{ frId: 'stj' }] },
+    { nom: 'Dessert', plats: [{ texte: 'HÖRBI DU CANTON DE BERNE, CONDIMENT FRAISE' }, { frId: 'riz' }] }] }];
+  const reglages = { veau: { supplement: 5 }, stj: { supplement: 12 }, 'HÖRBI DU CANTON DE BERNE, CONDIMENT FRAISE': { horsFormule: 14, yokitup: 'HORBI' } };
+
+  it('supplément : ce qu\'il ajoute au budget, et le supplément conseillé pour un dépassement', () => {
+    expect(budgetSupplement(5, R)).toBeCloseTo(5 / 1.1 / 4.5 * 0.95, 6);   // 0,96 €
+    expect(supplementConseille(0.815, R)).toBe(4.5);   // veau : 0,815 € de trop → 4,25 € → 4,50 €
+    expect(supplementConseille(1.24, R)).toBe(6.5);   // Saint-Jacques : 6,46 € → 6,50 €
+    expect(supplementConseille(0, R)).toBeNull();
+  });
+  it('sans réglage : dépassement du temps et supplément conseillé', () => {
+    const m = verifierMenu(midi, lunch, frsM, recM, liensM, R);
+    expect(m.temps[0]?.plats[0]).toMatchObject({ cout: 2.24, pastille: 'rouge', supplement: null, conseille: 4.5 });
+    expect(m.temps[2]?.plats[0]?.probleme).toBe('libre');
+  });
+  it('avec suppléments et fromage hors formule relié à sa recette Yokitup', () => {
+    const m = verifierMenu({ ...midi, plats: reglages }, lunch, frsM, recM, liensM, R);
+    const [veau, stj, horbi, riz] = [m.temps[0]?.plats[0], m.temps[1]?.plats[0], m.temps[2]?.plats[0], m.temps[2]?.plats[1]];
+    expect(veau?.budget).toBeCloseTo(1.425 + budgetSupplement(5, R), 6);
+    expect(veau).toMatchObject({ supplement: 5, conseille: 4.5, pastille: 'ambre' });   // couvert, de justesse
+    expect(stj).toMatchObject({ supplement: 12, conseille: 6.5, pastille: 'vert' });
+    // fromage : recette AVEC PAIN (pas de version LUNCH), vérifié comme à la carte, hors du budget du menu
+    expect(horbi).toMatchObject({ probleme: null, horsFormule: 14, plat: 'HORBI', cout: 2.69, ecart: null, pastille: 'ambre' });
+    expect(horbi?.coefficientHorsFormule).toBeCloseTo(14 / 1.1 / 2.69, 6);
+    expect(riz?.cout).toBe(1.16);
+    // menu entier : plat le plus cher de chaque temps, supplément déduit, hors formule exclu
+    expect(m.coutReel).toBeCloseTo((2.24 - budgetSupplement(5, R)) + (3.9 - budgetSupplement(12, R)) + 1.16, 6);
+    expect(m.pastille).toBe('vert');
+    expect(resume([m], []).proches.map(x => `${x.nom} · ${x.ou}`)).toEqual(['HÖRBI DU CANTON DE BERNE · hors formule · coef. 4,73']);
   });
 });
 

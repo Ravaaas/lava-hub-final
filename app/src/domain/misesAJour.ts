@@ -2,6 +2,11 @@
 // Chaque ajout visible par l'équipe reçoit une entrée ici.
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
+    date: "2026-11-29",
+    titre: "Ratio : suppléments et plats hors formule des menus",
+    desc: "Dans l'onglet Ratio, le bouton « Modifier » d'un menu permet maintenant de saisir, pour chaque plat, le supplément payé par le client (par exemple +5 € sur le veau au midi) et le prix d'un plat vendu hors formule (le fromage à 14 €). Un supplément agrandit le budget du plat de ce qu'il rapporte au coefficient 4,5, perte comprise (5 € ajoutent 0,96 €), et le menu entier compte chaque plat supplément déduit. Pour un plat qui dépasse le budget de son temps, l'onglet affiche le supplément conseillé, arrondi au demi-euro supérieur. Un plat hors formule n'entre pas dans le budget du menu : il est vérifié comme un plat de la carte (prix ÷ coût, coefficient 4,5). Un plat écrit en texte libre dans un menu, comme le fromage, peut être relié à sa recette Yokitup dans la même fenêtre."
+  },
+  {
     date: "2026-11-26",
     titre: "Fiche groupe : les nombres de plats se remplissent tout seuls",
     desc: "Quand un temps n'a qu'un plat, son nombre se calcule : personnes du groupe moins celles qu'il ne convient pas (11 personnes dont 1 sans viande : 10 tartares). Un nombre tapé à la main n'est jamais changé ; effacé, il redevient automatique. Le plat adapté se choisit directement sous le plat concerné : une ligne « 1 sans viande », « Choisir le plat », avec les suggestions compatibles en tête. Il est aussitôt compté et relié aux bonnes personnes, et le total du temps passe au vert. En haut des niveaux, un repère dit combien de plats adaptés restent à choisir."

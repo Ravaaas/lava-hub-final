@@ -5,10 +5,14 @@
 //   - un plat de menu est comparé (coût de sa version MENU, LUNCH pour le midi) au budget après perte de son temps (repère) ;
 //   - un menu entier est HORS BUDGET quand son coût réel (plat le plus cher de chaque temps) dépasse le total des budgets après perte :
 //     seuls un menu entier ou un plat de la carte sont inscrits « hors budget » (résumé et pastille de l'onglet) ;
+//   - supplément payé par le client sur un plat de menu (« +5 € ») : il agrandit le budget du plat de ce qu'il rapporte au même
+//     coefficient, après perte : supplément ÷ (1 + TVA) ÷ coefficient × (1 − perte) (5 € → 0,96 €) ; supplément conseillé = dépassement
+//     du budget du temps × (1 + TVA) × coefficient ÷ (1 − perte), arrondi au demi-euro supérieur ;
+//   - plat hors formule (vendu à part, ex. fromage à 14 €) : hors du budget du menu, vérifié comme un plat de la carte (prix ÷ coût) ;
 //   - un plat de la carte : prix TTC conseillé = coût de sa version CARTE × coefficient × (1 + TVA), arrondi au demi-euro supérieur.
 // Pastilles : vert = sous 90 % du plafond, ambre = entre 90 % et le plafond, rouge = au-dessus.
 import type { FicheRecette, Menu } from './types';
-import { servicesAffiches, STATUTS_CARTE } from './menus';
+import { clePlat, servicesAffiches, STATUTS_CARTE } from './menus';
 import { nomSurFiche } from './allergenesMenus';
 import { compareFr } from './texte';
 
@@ -23,6 +27,15 @@ export interface Regles {
 export const REGLES_DE_DEPART: Regles = { coefficient: 4.5, tva: 0.1, perte: 0.05 };
 
 export interface TempsBudget { nom: string; budget: number }
+/** Réglages d'un plat dans un menu (clé : id de la fiche recette, ou texte du plat libre). */
+export interface OptionsPlat {
+  /** Supplément TTC payé par le client (€). */
+  supplement?: number;
+  /** Plat vendu hors formule, à ce prix TTC (€) : il ne compte pas dans le budget du menu. */
+  horsFormule?: number;
+  /** Plat Yokitup choisi à la main (plat libre, ou fiche non reliée dans Config > Yokitup). */
+  yokitup?: string;
+}
 export interface BudgetMenu {
   /** « soir5 », « soir3 », « midi ». */
   id: string;
@@ -33,6 +46,8 @@ export interface BudgetMenu {
   version: string;
   prixTtc: number;
   temps: TempsBudget[];
+  /** Suppléments, plats hors formule et recettes Yokitup choisies, par plat. */
+  plats?: Record<string, OptionsPlat>;
 }
 
 /** Valeurs de la fiche « Budgets matière par menu » (modifiables dans l'onglet). */
@@ -56,6 +71,14 @@ export const apresPerte = (budget: number, r: Regles): number => budget * (1 - r
 export const totalBudgets = (m: Pick<BudgetMenu, 'temps'>): number => m.temps.reduce((t, x) => t + x.budget, 0);
 /** Coefficient obtenu : prix HT ÷ coût (null si le coût est nul). */
 export const coefficient = (ttc: number, cout: number, r: Regles): number | null => (cout > 0 ? prixHt(ttc, r) / cout : null);
+
+/** Budget matière qu'un supplément TTC ajoute à un plat, au même coefficient et après perte (5 € → 0,96 €). */
+export const budgetSupplement = (supplement: number, r: Regles): number => apresPerte(supplement / (1 + r.tva) / r.coefficient, r);
+/** Supplément TTC qui couvre un dépassement du budget (après perte), arrondi au demi-euro supérieur ; null sans dépassement. */
+export function supplementConseille(depassement: number, r: Regles): number | null {
+  if (depassement <= 0.004) return null;
+  return Math.ceil(centimes(depassement / (1 - r.perte) * r.coefficient * (1 + r.tva)) * 2 - 1e-9) / 2;
+}
 
 /** Prix TTC conseillé d'un plat à la carte : coût × coefficient × (1 + TVA), arrondi au demi-euro supérieur. */
 export function prixConseille(cout: number, r: Regles): { brut: number; arrondi: number } {
@@ -101,6 +124,8 @@ export const PROBLEME_COURT: Record<Probleme, (version: string) => string> = {
 export interface PlatVerifie {
   /** Ancre de la ligne (liens du résumé). */
   ancre: string;
+  /** Clé du plat dans le menu (id de fiche ou texte), pour ses réglages. */
+  cle: string;
   nom: string;
   /** Nom court (fiche allergènes : nom court de la fiche, sinon jusqu'à la 1re virgule), pour la feuille imprimée. */
   court: string;
@@ -111,8 +136,18 @@ export interface PlatVerifie {
   /** Coût Yokitup (null si inconnu). */
   cout: number | null;
   pastille: Pastille | null;
-  /** Coût − plafond du temps (négatif = marge). */
+  /** Coût − budget du plat (négatif = marge). */
   ecart: number | null;
+  /** Budget du plat après perte : celui du temps, plus ce que rapporte son supplément. */
+  budget: number;
+  /** Supplément TTC saisi (null : aucun). */
+  supplement: number | null;
+  /** Supplément conseillé pour couvrir le dépassement du budget du temps (null : pas de dépassement). */
+  conseille: number | null;
+  /** Prix hors formule (null : dans la formule). Le plat est alors vérifié comme à la carte. */
+  horsFormule: number | null;
+  /** Hors formule : prix HT ÷ coût. */
+  coefficientHorsFormule: number | null;
 }
 export interface TempsVerifie extends TempsBudget { apresPerte: number; part: number; plats: PlatVerifie[] }
 export interface MenuVerifie {
@@ -141,6 +176,9 @@ export interface MenuVerifie {
 }
 
 const cle = (s: string): string => s.replace(/[Œœ]/g, 'oe').normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase();
+/** Recette d'un plat vendu à la carte ou hors formule : version CARTE, sinon sans version, sinon la première autre (AVEC PAIN…). */
+const versionCarte = (recettes: readonly RecetteRatio[], plat: string): RecetteRatio | null =>
+  recettes.filter(x => x.plat === plat && !HORS_CARTE.has(x.version)).sort((a, b) => rangCarte(a.version) - rangCarte(b.version) || a.version.localeCompare(b.version))[0] ?? null;
 /** Version de recette d'un plat Yokitup (MENU, LUNCH…). */
 const versionDe = (recettes: readonly RecetteRatio[], plat: string, version: string): RecetteRatio | null =>
   recettes.find(r => r.plat === plat && r.version === version) ?? null;
@@ -156,20 +194,28 @@ export function verifierMenu(b: BudgetMenu, menus: readonly Menu[], frs: readonl
     const plafond = apresPerte(t.budget, r);
     const service = services.find(s => cle(s.nom) === cle(t.nom));
     const plats = (service?.plats ?? []).map((p, k): PlatVerifie => {
-      const base = { ancre: `ratio-${b.id}-${i}-${k}`, plat: null, recette: null, cout: null, pastille: null, ecart: null };
-      if ('texte' in p) return { ...base, nom: p.texte, court: nomSurFiche({ nom: p.texte }), probleme: 'libre' };
-      const fr = frs.find(f => f.id === p.frId);
-      if (!fr) return { ...base, nom: '(fiche supprimée)', court: '(fiche supprimée)', probleme: 'supprime' };
-      const court = nomSurFiche(fr), plat = platDeFiche.get(fr.id) ?? null;
-      if (!plat) return { ...base, nom: fr.nom, court, probleme: 'nonRelie' };
-      const recette = versionDe(recettes, plat, b.version);
-      if (!recette) return { ...base, nom: fr.nom, court, plat, probleme: 'sansVersion' };
-      if (recette.cout === null) return { ...base, nom: fr.nom, court, plat, recette, probleme: 'sansCout' };
-      return { ...base, nom: fr.nom, court, plat, recette, probleme: null, cout: recette.cout, pastille: pastille(recette.cout, plafond), ecart: recette.cout - plafond };
+      const cleP = clePlat(p), o = b.plats?.[cleP] ?? {};
+      const supplement = o.supplement && o.supplement > 0 ? o.supplement : null, horsFormule = o.horsFormule && o.horsFormule > 0 ? o.horsFormule : null;
+      const budget = plafond + (supplement && !horsFormule ? budgetSupplement(supplement, r) : 0);
+      const base = { ancre: `ratio-${b.id}-${i}-${k}`, cle: cleP, plat: null, recette: null, cout: null, pastille: null, ecart: null, budget, supplement, conseille: null, horsFormule, coefficientHorsFormule: null };
+      const fr = 'frId' in p ? frs.find(f => f.id === p.frId) : undefined;
+      const nom = 'texte' in p ? p.texte : fr?.nom ?? '(fiche supprimée)';
+      const court = 'texte' in p ? nomSurFiche({ nom: p.texte }) : fr ? nomSurFiche(fr) : nom;
+      const plat = o.yokitup ?? (fr ? platDeFiche.get(fr.id) ?? null : null);
+      if (!plat) return { ...base, nom, court, probleme: 'texte' in p ? 'libre' : fr ? 'nonRelie' : 'supprime' };
+      const recette = horsFormule ? versionDe(recettes, plat, b.version) ?? versionCarte(recettes, plat) : versionDe(recettes, plat, b.version);
+      if (!recette) return { ...base, nom, court, plat, probleme: 'sansVersion' };
+      if (recette.cout === null) return { ...base, nom, court, plat, recette, probleme: 'sansCout' };
+      const cout = recette.cout;
+      if (horsFormule) {
+        return { ...base, nom, court, plat, recette, probleme: null, cout, pastille: pastille(cout, plafondMatiere(horsFormule, r)), coefficientHorsFormule: coefficient(horsFormule, cout, r) };
+      }
+      return { ...base, nom, court, plat, recette, probleme: null, cout, pastille: pastille(cout, budget), ecart: cout - budget, conseille: supplementConseille(cout - plafond, r) };
     });
     return { ...t, apresPerte: plafond, part: total > 0 ? t.budget / total : 0, plats };
   });
-  const parTemps = temps.map(t => Math.max(...t.plats.map(p => p.cout ?? -Infinity)));
+  // menu entier : le plat le plus cher de chaque temps, supplément déduit (ce que le client paie en plus couvre l'excédent), hors formule exclu
+  const parTemps = temps.map(t => Math.max(...t.plats.filter(p => p.horsFormule === null).map(p => p.cout === null ? -Infinity : p.cout - (p.budget - t.apresPerte))));
   const coutReel = temps.length && parTemps.every(Number.isFinite) ? parTemps.reduce((a, c) => a + c, 0) : null;
   const plafond = plafondMatiere(b.prixTtc, r), totalApresPerte = apresPerte(total, r);
   return {
@@ -255,7 +301,7 @@ export function recettesARanger(recettes: readonly RecetteRatio[], verifies: rea
 // ── Résumé des alertes ──
 export interface Renvoi { ancre: string; nom: string; ou: string; menu?: true }
 export interface Resume {
-  /** Menus entiers et plats de la carte au-dessus de leur budget (un plat de menu seul n'y figure pas). */
+  /** Menus entiers, plats de la carte et plats hors formule au-dessus de leur budget (un plat de menu seul n'y figure pas). */
   horsBudget: Renvoi[];
   proches: Renvoi[];
   sansPrix: Renvoi[];
@@ -271,7 +317,13 @@ export function resume(menus: readonly MenuVerifie[], carte: readonly LigneCarte
       const renvoi = { ancre: m.ancre, nom: m.budget.nom, ou: ecartEuros(m.ecart ?? 0), menu: true as const };
       (m.pastille === 'rouge' ? r.horsBudget : r.proches).push(renvoi);
     }
-    for (const t of m.temps) for (const p of t.plats) if (p.probleme) r.aCorriger.push({ ancre: p.ancre, nom: p.court, ou: `${m.budget.nom} · ${t.nom}` });
+    for (const t of m.temps) for (const p of t.plats) {
+      if (p.probleme) r.aCorriger.push({ ancre: p.ancre, nom: p.court, ou: `${m.budget.nom} · ${t.nom}` });
+      // plat hors formule : vérifié comme à la carte, il compte comme un plat
+      if (p.horsFormule !== null && p.pastille && p.pastille !== 'vert' && p.coefficientHorsFormule !== null) {
+        (p.pastille === 'rouge' ? r.horsBudget : r.proches).push({ ancre: p.ancre, nom: p.court, ou: `hors formule · coef. ${coef(p.coefficientHorsFormule)}` });
+      }
+    }
   }
   for (const l of carte) {
     const renvoi = { ancre: l.ancre, nom: l.court, ou: l.pastille && l.coefficientReel !== null ? `carte · coef. ${coef(l.coefficientReel)}` : 'carte' };

@@ -7,6 +7,7 @@ import { lireYokitup } from '../../db/yokitup';
 import { useDonnees } from '../../etat/Donnees';
 import { useMoi } from '../../etat/Session';
 import { Fenetre } from '../../ui/Fenetre';
+import { Selecteur } from '../../ui/Selecteur';
 import { Icone } from '../../ui/Icone';
 import { useNotifier } from '../../ui/Notifications';
 
@@ -53,7 +54,9 @@ export function Ratio() {
   const carte = verifierCarte(d.recettes, d.prixCarte, d.liens, fichesRecette, d.regles);
   const alertes = resume(verifies, carte);
   const aRanger = recettesARanger(d.recettes, verifies, d.liens);
-  const aRelier = carteARelier(d.recettes, d.liens);
+  // plats Yokitup déjà choisis pour un plat de menu (fromage en texte libre…) : plus à relier
+  const choisis = new Set(verifies.flatMap(m => m.temps.flatMap(t => t.plats.map(p => p.plat))));
+  const aRelier = carteARelier(d.recettes, d.liens).filter(r => !choisis.has(r.plat));
   // Produits sans prix dans Yokitup (eau, parures, pain rassis…) : comptés 0 €, comme Yokitup ; signalés une seule fois.
   const sansPrix = [...new Set(d.recettes.flatMap(r => r.manquants))].sort((a, b) => a.localeCompare(b, 'fr'));
   const nbLignes = carte.length + verifies.reduce((n, m) => n + m.temps.reduce((k, t) => k + Math.max(1, t.plats.length), 0), 0);
@@ -108,16 +111,17 @@ export function Ratio() {
         </div>
       </div>
       {edition === 'regles' && <ReglesFormulaire regles={d.regles} onFermer={async ok => { setEdition(null); if (ok) await charger(); }} />}
-      {edition && edition !== 'regles' && <BudgetFormulaire budget={edition} ordre={d.budgets.indexOf(edition) + 1} regles={d.regles}
+      {edition && edition !== 'regles' && <BudgetFormulaire budget={edition} menu={verifies.find(m => m.budget.id === edition.id)}
+        platsYokitup={[...new Set(d.recettes.map(r => r.plat))].sort((a, b) => a.localeCompare(b, 'fr'))} ordre={d.budgets.indexOf(edition) + 1} regles={d.regles}
         onFermer={async ok => { setEdition(null); if (ok) await charger(); }} />}
     </>
   );
 }
 
-/** « 1 menu hors budget · 2 plats de la carte hors budget » : seuls un menu entier ou un plat de la carte sont comptés. */
+/** « 1 menu hors budget · 2 plats hors budget » : seuls un menu entier, un plat de la carte ou un plat hors formule sont comptés. */
 function compte(renvois: readonly Renvoi[], etat: string, etatPluriel = etat): string {
   const menus = renvois.filter(r => r.menu).length, plats = renvois.length - menus;
-  return [menus ? `${pluriel(menus, 'menu')} ${menus > 1 ? etatPluriel : etat}` : '', plats ? `${pluriel(plats, 'plat')} de la carte ${plats > 1 ? etatPluriel : etat}` : '']
+  return [menus ? `${pluriel(menus, 'menu')} ${menus > 1 ? etatPluriel : etat}` : '', plats ? `${pluriel(plats, 'plat')} ${plats > 1 ? etatPluriel : etat}` : '']
     .filter(Boolean).join(' · ');
 }
 
@@ -179,7 +183,7 @@ function SectionMenu({ m, onModifier }: { m: MenuVerifie; onModifier: () => void
             const nom = <th scope="row" className="rt-c-temps" rowSpan={Math.max(1, t.plats.length)}><NomTemps nom={t.nom} /></th>;
             const budget = euros(t.apresPerte);
             if (!t.plats.length) return [<tr key={i} className="rt-debut"><>{nom}</><td className="rt-vide">—</td><td /><td>{budget}</td><td /></tr>];
-            return t.plats.map((p, k) => <LignePlat key={p.ancre} p={p} version={b.version} budget={budget} debut={k === 0} nomTemps={k === 0 ? nom : null} />);
+            return t.plats.map((p, k) => <LignePlat key={p.ancre} p={p} version={b.version} debut={k === 0} nomTemps={k === 0 ? nom : null} />);
           })}
           <tr className="rt-total"><th scope="row" colSpan={2}>Menu entier</th>
             <td>{m.coutReel === null ? <span className="rt-vide">incomplet</span> : euros(m.coutReel)}</td><td>{euros(m.totalApresPerte)}</td>
@@ -190,14 +194,23 @@ function SectionMenu({ m, onModifier }: { m: MenuVerifie; onModifier: () => void
   );
 }
 
-function LignePlat({ p, version, budget, debut, nomTemps }: { p: PlatVerifie; version: string; budget: string; debut: boolean; nomTemps: ReactNode }) {
+function LignePlat({ p, version, debut, nomTemps }: { p: PlatVerifie; version: string; debut: boolean; nomTemps: ReactNode }) {
+  // supplément payé par le client, et à côté le supplément conseillé (rouge s'il ne couvre pas le dépassement)
+  const court = p.supplement !== null && p.conseille !== null && p.supplement < p.conseille;
   return (
     <tr id={p.ancre} className={debut ? 'rt-debut' : undefined}>
       {nomTemps}
-      <td className="rt-c-plat" title={p.nom}>{p.court}</td>
+      <td className="rt-c-plat" title={p.nom}>{p.court}
+        {p.horsFormule !== null && <span className="rt-tag">hors formule</span>}
+        {p.supplement !== null && <span className={`rt-tag${court ? ' rt-tag-court' : ''}`}>+{euros(p.supplement).replace(',00', '')}
+          {p.conseille !== null && <span className="rt-conseil"> · conseillé +{euros(p.conseille).replace(',00', '')}</span>}</span>}
+      </td>
       {p.probleme
         ? <td colSpan={3} className="rt-probleme" title={ACTION[p.probleme](version)}>{PROBLEME_COURT[p.probleme](version)}</td>
-        : <><td>{p.cout === null ? '—' : euros(p.cout)}</td><td>{budget}</td><td>{p.pastille && p.ecart !== null && <Ecart p={p.pastille} ecart={p.ecart} />}</td></>}
+        : p.horsFormule !== null
+          ? <><td>{p.cout === null ? '—' : euros(p.cout)}</td><td title="prix hors formule">{euros(p.horsFormule)}</td>
+            <td>{p.pastille && p.coefficientHorsFormule !== null && <span className={`rt-ecart rt-txt-${p.pastille}`}><span className={`rt-point rt-${p.pastille}`} aria-hidden="true" /><span className="rt-long">coef. </span>{coef(p.coefficientHorsFormule)}<span className="rt-cache"> · {LIBELLE[p.pastille]}</span></span>}</td></>
+          : <><td>{p.cout === null ? '—' : euros(p.cout)}</td><td>{euros(p.budget)}</td><td>{p.pastille && p.ecart !== null && <Ecart p={p.pastille} ecart={p.ecart} />}</td></>}
     </tr>
   );
 }
@@ -248,7 +261,11 @@ function LigneCarteRatio({ l, onPrix }: { l: LigneCarte; onPrix: (l: LigneCarte,
 }
 
 /** Prix d'un menu et budget de chaque temps. */
-function BudgetFormulaire({ budget, ordre, regles, onFermer }: { budget: BudgetMenu; ordre: number; regles: Regles; onFermer: (ok: boolean) => Promise<void> }) {
+type SaisiePlat = { supplement: string; horsFormule: string; yokitup: string };
+const enTexte = (n: number | undefined): string => (n === undefined ? '' : String(n).replace('.', ','));
+
+/** Prix du menu, budget de chaque temps, et pour chaque plat : supplément, prix hors formule, recette Yokitup (plat libre ou non relié). */
+function BudgetFormulaire({ budget, menu, platsYokitup, ordre, regles, onFermer }: { budget: BudgetMenu; menu: MenuVerifie | undefined; platsYokitup: string[]; ordre: number; regles: Regles; onFermer: (ok: boolean) => Promise<void> }) {
   const { journal } = useDonnees();
   const { moi } = useMoi();
   const notifier = useNotifier();
@@ -256,15 +273,35 @@ function BudgetFormulaire({ budget, ordre, regles, onFermer }: { budget: BudgetM
   const [prix, setPrix] = useState(String(budget.prixTtc).replace('.', ','));
   const [temps, setTemps] = useState(budget.temps.map(t => String(t.budget).replace('.', ',')));
   const [occupe, setOccupe] = useState(false);
+  const lignes = (menu?.temps ?? []).flatMap(t => t.plats.map(x => ({ temps: t.nom, p: x })));
+  const [plats, setPlats] = useState<Record<string, SaisiePlat>>(() => Object.fromEntries(lignes.map(({ p: x }) => {
+    const o = budget.plats?.[x.cle] ?? {};
+    return [x.cle, { supplement: enTexte(o.supplement), horsFormule: enTexte(o.horsFormule), yokitup: o.yokitup ?? '' }];
+  })));
+  const lirePlats = (): BudgetMenu['plats'] | null => {
+    const out: NonNullable<BudgetMenu['plats']> = {};
+    for (const [cle, s] of Object.entries(plats)) {
+      const sup = s.supplement.trim() ? lireMontant(s.supplement) : undefined, hf = s.horsFormule.trim() ? lireMontant(s.horsFormule) : undefined;
+      if (sup === null || hf === null) return null;
+      const o = { ...(sup ? { supplement: sup } : {}), ...(hf ? { horsFormule: hf } : {}), ...(s.yokitup ? { yokitup: s.yokitup } : {}) };
+      if (Object.keys(o).length) out[cle] = o;
+    }
+    return out;
+  };
   const p = lireMontant(prix), valeurs = temps.map(t => lireMontant(t) ?? (t.trim() === '0' ? 0 : null));
-  const essai = p !== null && valeurs.every(v => v !== null) ? { ...budget, prixTtc: p, temps: budget.temps.map((t, i) => ({ nom: t.nom, budget: valeurs[i] ?? 0 })) } : null;
+  const reglages = lirePlats();
+  const essai = p !== null && valeurs.every(v => v !== null) && reglages ? { ...budget, prixTtc: p, temps: budget.temps.map((t, i) => ({ nom: t.nom, budget: valeurs[i] ?? 0 })), plats: reglages } : null;
   const enregistrer = async () => {
     if (!essai) { notifier('Montant invalide : écris par exemple 75 ou 4,50', 'err'); return; }
     setOccupe(true);
     const r = await enregistrerBudget(essai, ordre, moi.prenom);
     setOccupe(false);
     if (!r.ok) { notifier('Enregistrement impossible : ' + r.message, 'err'); return; }
-    await journal('budgets (Ratio)', budget.nom, [`Prix ${euros(budget.prixTtc)} → ${euros(essai.prixTtc)}`, ...essai.temps.map((t, i) => `${t.nom} : ${euros(budget.temps[i]?.budget ?? 0)} → ${euros(t.budget)}`)]);
+    const detailPlats = lignes.flatMap(({ p: x }) => {
+      const o = essai.plats[x.cle];
+      return o ? [`${x.court} : ${[o.supplement ? `supplément +${euros(o.supplement)}` : '', o.horsFormule ? `hors formule ${euros(o.horsFormule)}` : '', o.yokitup ? `Yokitup ${o.yokitup}` : ''].filter(Boolean).join(', ')}`] : [];
+    });
+    await journal('budgets (Ratio)', budget.nom, [`Prix ${euros(budget.prixTtc)} → ${euros(essai.prixTtc)}`, ...essai.temps.map((t, i) => `${t.nom} : ${euros(budget.temps[i]?.budget ?? 0)} → ${euros(t.budget)}`), ...detailPlats]);
     notifier('Budgets enregistrés', 'ok');
     await onFermer(true);
   };
@@ -277,6 +314,25 @@ function BudgetFormulaire({ budget, ordre, regles, onFermer }: { budget: BudgetM
       {budget.temps.map((t, i) => (
         <ChampMontant key={t.nom} libelle={`Budget ${t.nom} (€)`} valeur={temps[i] ?? ''} onChange={v => { setTemps(l => l.map((x, k) => (k === i ? v : x))); }} />
       ))}
+      {lignes.length > 0 && <>
+        <div className="fsect">Plats du menu</div>
+        <p className="rt-apercu">Supplément payé par le client, ou prix d'un plat vendu hors formule (vérifié comme à la carte). Laisser vide sinon.</p>
+        <div className="rt-f-tete" aria-hidden="true"><span /><span>Suppl. €</span><span>Hors form. €</span></div>
+        {lignes.map(({ temps: tn, p: x }) => {
+          const s = plats[x.cle] ?? { supplement: '', horsFormule: '', yokitup: '' };
+          const maj = (k: keyof SaisiePlat, v: string) => { setPlats(m => ({ ...m, [x.cle]: { ...s, [k]: v } })); };
+          const choixYokitup = x.probleme === 'libre' || x.probleme === 'nonRelie' || !!s.yokitup;
+          return (
+            <div key={x.cle} className="rt-f-plat">
+              <div className="rt-f-nom">{x.court}<span>{tn}{x.conseille !== null && <> · conseillé <strong>+{euros(x.conseille)}</strong></>}</span></div>
+              <input className="fi2" aria-label={`Supplément — ${x.court}`} inputMode="decimal" value={s.supplement} onChange={e => { maj('supplement', e.target.value); }} />
+              <input className="fi2" aria-label={`Prix hors formule — ${x.court}`} inputMode="decimal" value={s.horsFormule} onChange={e => { maj('horsFormule', e.target.value); }} />
+              {choixYokitup && <Selecteur className="rt-f-yk" libelle={`Recette Yokitup — ${x.court}`} valeur={s.yokitup} vide="Recette Yokitup : aucune"
+                options={platsYokitup.map(n => ({ valeur: n, libelle: n }))} onChange={v => { maj('yokitup', v); }} />}
+            </div>
+          );
+        })}
+      </>}
       {essai && <p className="rt-apercu">Total {euros(totalBudgets(essai))} · plafond {euros(plafondMatiere(essai.prixTtc, regles))} · coefficient {coef(essai.prixTtc / (1 + regles.tva) / (totalBudgets(essai) || 1))}</p>}
     </Fenetre>
   );
