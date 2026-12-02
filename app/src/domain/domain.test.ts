@@ -4,7 +4,7 @@ import { identifiantPour, profilsClasses, verifierMotDePasse, postesProposes, et
 import { diffFiche, lireConditionnement, quantiteAffichee, quantitePour } from './fiches';
 import { aPortionMenu, allergenesDesElements, diffFicheRecette, elementsResolus, grammageDe } from './fichesRecette';
 import { lignesJournal, libelleJour } from './journal';
-import { alertesGroupe, alertesMenu, mangeursDe, restrictionsServies, estMenuEnfant, niveauxEnfant, propositionsPour, allergieSaisie, estAllergieLibre, libelleProfil, marquerNombresSaisis, repartirNombres, resteAAdapter, servirA, personnesDuPlat, platsCommandes, resumeAlertes, niveauxAEnregistrer, niveauxDuGroupe, niveauxDuMenu, platsDuMenu, servicesAffiches, servicesAEnregistrer, totalNiveau } from './menus';
+import { alertesGroupe, alertesMenu, mangeursDe, restrictionsServies, libelleServis, reperes, estMenuEnfant, niveauxEnfant, propositionsPour, allergieSaisie, estAllergieLibre, libelleProfil, marquerNombresSaisis, repartirNombres, resteAAdapter, servirA, personnesDuPlat, platsCommandes, resumeAlertes, niveauxAEnregistrer, niveauxDuGroupe, niveauxDuMenu, platsDuMenu, servicesAffiches, servicesAEnregistrer, totalNiveau } from './menus';
 import { deplacer, zoneCadree, dejaCadree, CADRAGE_CENTRE } from './photo';
 import { contactsUniques, csvContacts, erreurGroupe, profilsAEnregistrer, profilsDepuisAnciens, resumeProfils, euros, groupesEnConflit, groupesFiltres, libelleMontant, libelleReglement, lireMontant, lireReglement, montantSaisi } from './groupes';
 import { normNom } from './texte';
@@ -728,5 +728,22 @@ describe('une personne qui a son propre plat à un temps', () => {
       { texte: 'Magret de canard, vinaigre', qte: 10 }, { texte: 'Risotto', qte: 1, remplace: 'Magret de canard, vinaigre', pour: ['b'] }, { texte: 'Magret maison', qte: 1, pour: ['a'] },
     ] };
     expect(alertesMenu([n], profils, [], [], { pax: 12, enfants: 0 }).map(a => [a.plat, a.personnes, a.adapte])).toEqual([['Magret de canard, vinaigre', 1, true]]);
+  });
+});
+
+describe('repère « A » des personnes à plus de deux restrictions', () => {
+  const profils: Profil[] = [
+    { id: 'x', nb: 2, allergenes: [], regimes: ['Sans viande', 'Sans alcool'] },
+    { id: 'a', nb: 1, allergenes: ['Tomate', 'Vinaigre'], regimes: ['Sans viande'] },
+    { id: 'e', nb: 1, allergenes: ['Kiwi', 'Ail', 'Curry'], regimes: [], enfant: true },
+  ];
+  const r = reperes(profils);
+  it('une lettre par ligne longue, dans l\'ordre', () => {
+    expect([...r]).toEqual([['a', 'A'], ['e', 'B']]);
+    expect(libelleServis(profils, r)).toBe('2 sans viande · sans alcool, 1 pers. A, 1 enfant B');
+  });
+  it('à la suite d\'un plat adapté aussi, même pour un seul motif', () => {
+    expect(restrictionsServies({ texte: 'Salade tomate' }, profils.slice(0, 2), [], [], r)).toBe('1 pers. A');
+    expect(restrictionsServies({ texte: 'Salade tomate' }, profils.slice(0, 2), [], [])).toBe('1 tomate');
   });
 });

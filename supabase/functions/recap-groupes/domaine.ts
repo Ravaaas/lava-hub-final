@@ -167,8 +167,18 @@ export const clePlat = (p: Plat): string => ("frId" in p ? p.frId : p.texte);
 export const platsCommandes = (n: Niveau): PlatCompte[] =>
   n.plats.some((p) => p.qte !== null) ? n.plats.filter((p) => p.qte !== null || p.remplace !== undefined || (p.pour?.length ?? 0) > 0) : n.plats;
 export const libelleProfil = (p: Profil): string => [...p.allergenes, ...p.regimes].join(" · ");
+/** Repères « A », « B »… des lignes à plus de deux restrictions : « 1 pers. A » à la suite d'un plat, la liste complète dans les restrictions. */
+export function reperes(profils: readonly Profil[]): ReadonlyMap<string, string> {
+  const longues = profils.filter((p) => p.id !== undefined && p.allergenes.length + p.regimes.length > 2);
+  return new Map(longues.map((p, i) => [p.id as string, String.fromCharCode(65 + i)]));
+}
+const SANS_REPERE: ReadonlyMap<string, string> = new Map();
+const nommer = (x: Profil, restrictions: readonly string[], r: ReadonlyMap<string, string>): string => {
+  const lettre = x.id === undefined ? undefined : r.get(x.id);
+  return lettre ? `${libelleNb(x)} ${lettre}` : `${x.nb} ${restrictions.join(" · ").toLowerCase()}`;
+};
 /** « 1 f enceinte, 2 gluten · végétarien » : les personnes nommées à la suite d'un plat. */
-export const libelleServis = (profils: readonly Profil[]): string => profils.map((x) => `${x.nb} ${libelleProfil(x).toLowerCase()}`).join(", ");
+export const libelleServis = (profils: readonly Profil[], r = SANS_REPERE): string => profils.map((x) => nommer(x, [...x.allergenes, ...x.regimes], r)).join(", ");
 export const personnesDuPlat = (p: PlatCompte, profils: readonly Profil[]): Profil[] =>
   profils.filter((x) => x.id !== undefined && p.pour?.includes(x.id)).map((x) => (p.qte !== null && p.qte < x.nb ? { ...x, nb: p.qte } : x));   // ligne partagée entre plusieurs plats : la part de celui-ci
 
@@ -311,10 +321,10 @@ function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], f
 }
 
 /** Pour qui est servi un plat de remplacement : « 1 sans viande », « 2 gluten · végétarien, 1 curry » ; vide si le plat remplacé ne contredit plus personne. */
-export function restrictionsServies(remplace: Plat, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): string {
+export function restrictionsServies(remplace: Plat, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], r = SANS_REPERE): string {
   const { regimes, libres } = exigences(profils);
   const { contenus, touches } = contredit(remplace, platAffiche(remplace, frs).allergenes, profils, regimes, libres, frs, fiches);
-  return touches.map((x) => `${x.nb} ${[...x.allergenes, ...x.regimes].filter((a) => contenus.includes(a)).join(" · ").toLowerCase()}`).join(", ");
+  return touches.map((x) => nommer(x, [...x.allergenes, ...x.regimes].filter((a) => contenus.includes(a)), r)).join(", ");
 }
 
 /** Personnes à nommer en face d'un plat de remplacement, avec leur nombre pour ce plat (voir mangeursDe, app/src/domain/menus.ts). */
@@ -386,6 +396,7 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
       (a.remplacants ? (a.adapte ? ` → remplacé par ${a.remplacants.join(", ")}` : ` → ${a.remplacants.join(", ")} : pas assez pour ${a.personnes} pers.`) : ""),
     adapte: a.adapte === true,
   }));
+  const lettres = reperes(g.profils);
   return {
     nom: g.nom,
     cles: [dateLongue(g.date), heureFr(g.heure), g.pax > 0 ? pluriel(g.pax, "personne") + (g.enfants > 0 ? ` dont ${pluriel(g.enfants, "enfant")}` : "") : "", g.salle, nomMenu ? `Menu ${nomMenu}` : niveaux.length ? "Menu sur mesure" : ""].filter(Boolean),
@@ -404,8 +415,8 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
           const d = platAffiche(p, frs);
           // qui le mange, à la suite du plat : « 1 sans viande », « 1 f enceinte » ; à défaut, le plat qu'il remplace
           const remplacePlat = p.remplace === undefined ? undefined : n.plats.find((q) => clePlat(q) === p.remplace);
-          const qui = remplacePlat ? restrictionsServies(remplacePlat, mangeursDe(n, p, profils, frs, fiches), frs, fiches) : "";
-          const servi = qui || libelleServis(personnesDuPlat(p, profils)) || (remplacePlat ? `à la place de ${platAffiche(remplacePlat, frs).nom}` : "");
+          const qui = remplacePlat ? restrictionsServies(remplacePlat, mangeursDe(n, p, profils, frs, fiches), frs, fiches, lettres) : "";
+          const servi = qui || libelleServis(personnesDuPlat(p, profils), lettres) || (remplacePlat ? `à la place de ${platAffiche(remplacePlat, frs).nom}` : "");
           return {
             numero: avecQte ? (p.qte === null ? "–" : String(p.qte)) : String((debuts[i] ?? 0) + k + 1),
             nom: d.nom, servi,
@@ -416,7 +427,7 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
     }),
     vide: niveaux.length ? "" : m ? "Ce menu n'a pas encore de plats." : "Menu sur mesure — voir les notes.",
     boissons: g.boissons,
-    restrictions: g.profils.map((p) => ({ qui: libelleNb(p), allergenes: p.allergenes, regimes: p.regimes })),
+    restrictions: g.profils.map((p) => ({ qui: [p.id && lettres.get(p.id), libelleNb(p)].filter(Boolean).join(" · "), allergenes: p.allergenes, regimes: p.regimes })),
     referent: g.referent,
     reglement: REGLEMENTS[g.reglement] ?? "",
     notes: g.notes,

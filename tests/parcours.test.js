@@ -1091,6 +1091,23 @@ scenario('Groupes personne servie à part', {}, async (a) => {
   check('fiche : pas de plat à adapter ni de conflit', await a.attend('Tartare sans vinaigre') && !(await a.voit('Plats à adapter')) && !(await a.voit('Conflit')), (await a.texte()).slice(0, 600));
 });
 
+scenario('Groupes repère A', {}, async (a) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.remplir('Nom du groupe', 'Dîner Repère'); await a.remplir('Nombre de personnes', '12');
+  await a.remplir('Plat libre (Plat)', 'Tartare de veau'); await a.clic('Libre', 1);
+  await a.remplir('Plat libre (Plat)', 'Assiette maison'); await a.clic('Libre', 1);
+  await a.clic('Ajouter une personne');
+  for (const allergie of ['Tomate', 'Poivron', 'Anchois']) { await a.remplir('Autre allergie ou intolérance — ligne 1', allergie); await a.clic('Ajouter'); }
+  await a.clic('Pour qui — Assiette maison'); await a.clic('1 pers. — Tomate · Poivron · Anchois');
+  await a.remplir('Nombre — Tartare de veau', '11'); await a.remplir('Nombre — Assiette maison', '1');
+  await a.clic('Enregistrer');
+  await a.attendEcriture('groupes', 'POST');
+  await a.clic('Dîner Repère');
+  check('fiche : repère à la suite du plat, liste complète une seule fois', await a.attend('Assiette maison · 1 pers. A') && await a.voit('A · 1 pers.') && !(await a.voit('1 tomate')), (await a.texte()).slice(0, 600));
+});
+
 scenario('Journal', {}, async (a) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Journal');

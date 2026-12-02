@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ContactGroupe, Groupe } from '../../domain/types';
-import { alertesGroupe, clePlat, effectif, libelleNb, profilsDe, niveauxDuGroupe, personnesDuPlat, libelleServis, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, mangeursDe, totalNiveau } from '../../domain/menus';
+import { alertesGroupe, clePlat, effectif, libelleNb, profilsDe, niveauxDuGroupe, personnesDuPlat, libelleServis, reperes, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, mangeursDe, totalNiveau } from '../../domain/menus';
 import { AlertesMenu } from './AlertesMenu';
 import { contactsUniques, csvContacts, dateCourte, dateLongue, erreurGroupe, euros, groupesFiltres, libellePax, libelleReglement, resumeProfils } from '../../domain/groupes';
 import { contient, heureFr, pluriel } from '../../domain/texte';
@@ -92,6 +92,8 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
   // les quantités prennent la place des numéros dès qu'un plat en a une
   const avecQte = niveaux.some(n => n.plats.some(p => p.qte !== null));
   const debuts = niveaux.map((_, i) => niveaux.slice(0, i).reduce((t, n) => t + n.plats.length, 0));
+  // personnes à plus de deux restrictions : « 1 pers. A » à la suite des plats, la liste complète dans les restrictions
+  const lettres = reperes(g.profils);
 
   // un brouillon se valide si la fiche passe tous les contrôles ; sinon on ouvre le formulaire pour la finir
   const valider = async () => {
@@ -156,8 +158,8 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
                   const risques = d.allergenes.filter(a => public_.allergenes.includes(a));
                   // qui le mange, à la suite du plat : « 1 sans viande », « 1 f enceinte » ; à défaut, le plat qu'il remplace
                   const remplace = p.remplace === undefined ? undefined : n.plats.find(q => clePlat(q) === p.remplace);
-                  const qui = remplace ? restrictionsServies(remplace, mangeursDe(n, p, profils, fichesRecette, fiches), fichesRecette, fiches) : '';
-                  const servi = qui || libelleServis(personnesDuPlat(p, profils)) || (remplace ? `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '');
+                  const qui = remplace ? restrictionsServies(remplace, mangeursDe(n, p, profils, fichesRecette, fiches), fichesRecette, fiches, lettres) : '';
+                  const servi = qui || libelleServis(personnesDuPlat(p, profils), lettres) || (remplace ? `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '');
                   return (
                     <div key={k} className="fdoc-step">
                       {avecQte
@@ -175,7 +177,7 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
           {/* une ligne par personne (ou personnes identiques) : allergies en rouge, régimes en gris */}
           {!g.profils.length && <span style={{ fontSize: '0.875rem', color: 'var(--gt)' }}>Aucune allergie ni régime déclaré</span>}
           {g.profils.map((p, i) => (
-            <div key={i} className="fr-allerg-sub" style={i ? undefined : { marginTop: 0 }}><span className="fr-allerg-sub-lbl">{libelleNb(p)}</span>
+            <div key={i} className="fr-allerg-sub" style={i ? undefined : { marginTop: 0 }}><span className="fr-allerg-sub-lbl">{[p.id && lettres.get(p.id), libelleNb(p)].filter(Boolean).join(' · ')}</span>
               <Etiquettes liste={p.allergenes} />{p.regimes.map(r => <span key={r} className="fr-allerg-tag fr-regime-tag">{r}</span>)}</div>
           ))}
           {/* référent et règlement sur une même ligne : la fiche tient sur une page A4 */}

@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-02",
+    titre: "Fiche groupe : repère « A » pour les longues listes d'allergies",
+    desc: "Quand une personne a plus de deux restrictions, la fiche écrit « 1 pers. A » à la suite de ses plats, et la liste complète une seule fois dans « Restrictions », à la ligne « A ». Valable à l'écran, à l'impression et dans l'email du lundi."
+  },
+  {
+    date: "2026-12-02",
     titre: "Fiche groupe : des plats adaptés différents pour une même ligne",
     desc: "Quand plusieurs personnes ont la même restriction mais ne prennent pas le même plat (7 sans viande : 2 risottos et 5 truites), choisir le premier plat, taper son nombre, puis choisir le plat des personnes restantes juste en dessous. La fiche et l'email du lundi indiquent le nombre pour chaque plat.",
   },

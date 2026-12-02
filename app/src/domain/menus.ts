@@ -108,8 +108,23 @@ export const libelleProfil = (p: Profil): string => [...p.allergenes, ...p.regim
 export const personnesDuPlat = (p: PlatCompte, profils: readonly Profil[]): Profil[] =>
   profils.filter(x => x.id !== undefined && p.pour?.includes(x.id)).map(x => (p.qte !== null && p.qte < x.nb ? { ...x, nb: p.qte } : x));   // ligne partagée entre plusieurs plats : la part de celui-ci
 
+/**
+ * Repères « A », « B »… des lignes de personnes qui ont plus de deux restrictions : à la suite d'un plat on écrit « 1 pers. A », et la liste
+ * complète n'est écrite qu'une fois, dans les restrictions de la fiche. Clé : l'identifiant de la ligne.
+ */
+export function reperes(profils: readonly Profil[]): ReadonlyMap<string, string> {
+  const longues = profils.filter(p => p.id !== undefined && p.allergenes.length + p.regimes.length > 2);
+  return new Map(longues.map((p, i) => [p.id as string, String.fromCharCode(65 + i)]));
+}
+const SANS_REPERE: ReadonlyMap<string, string> = new Map();
+/** « 1 pers. A » pour une ligne qui a un repère, sinon « 2 sans viande ». */
+const nommer = (x: Profil, restrictions: readonly string[], r: ReadonlyMap<string, string>): string => {
+  const lettre = x.id === undefined ? undefined : r.get(x.id);
+  return lettre ? `${libelleNb(x)} ${lettre}` : `${x.nb} ${restrictions.join(' · ').toLowerCase()}`;
+};
+
 /** « 1 f enceinte, 2 gluten · végétarien » : les personnes nommées à la suite d'un plat, comme pour un plat adapté (« 2 sans viande »). */
-export const libelleServis = (profils: readonly Profil[]): string => profils.map(x => `${x.nb} ${libelleProfil(x).toLowerCase()}`).join(', ');
+export const libelleServis = (profils: readonly Profil[], r = SANS_REPERE): string => profils.map(x => nommer(x, [...x.allergenes, ...x.regimes], r)).join(', ');
 
 /** Texte comparé sans accents ni majuscules (« Céleri » = « celeri », « œuf » = « oeuf »). */
 const sansAccents = norm;
@@ -258,10 +273,10 @@ function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], f
  * Pour qui est servi un plat de remplacement : les personnes concernées par le plat remplacé et ce qui y est contredit pour elles,
  * par exemple « 1 sans viande » ou « 2 gluten · végétarien, 1 curry » ; vide si le plat remplacé ne contredit plus personne.
  */
-export function restrictionsServies(remplace: Plat, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): string {
+export function restrictionsServies(remplace: Plat, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], r = SANS_REPERE): string {
   const { regimes, libres } = exigences(profils);
   const { contenus, touches } = contredit(remplace, platAffiche(remplace, frs, fiches).allergenes, profils, regimes, libres, frs, fiches);
-  return touches.map(x => `${x.nb} ${[...x.allergenes, ...x.regimes].filter(a => contenus.includes(a)).join(' · ').toLowerCase()}`).join(', ');
+  return touches.map(x => nommer(x, [...x.allergenes, ...x.regimes].filter(a => contenus.includes(a)), r)).join(', ');
 }
 
 /** Lignes de personnes dont une allergie ou un régime est contredit par ce plat. */

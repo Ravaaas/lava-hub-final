@@ -171,14 +171,16 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
   // ── Restrictions : une ligne par personne (ou personnes identiques) ──
   titre("Restrictions");
   if (!g.restrictions.length) { y -= 12; texte("Aucune allergie ni régime déclaré", ML, y, 9, R, MUTE); y -= 2; }
+  // les pastilles commencent après le libellé le plus long (« A · 1 PERS. »)
+  const retrait = Math.max(19 * MM, ...g.restrictions.map((r) => larg(r.qui.toUpperCase(), 7, B) + r.qui.length * 0.9 + 8));
   for (const r of g.restrictions) {
     place(20);
     y -= 16;
     espace(r.qui, ML, y, 7, 0.9);
-    let x = ML + 19 * MM;
+    let x = ML + retrait;
     for (const [t, regime] of [...r.allergenes.map((t) => [t, false] as const), ...r.regimes.map((t) => [t, true] as const)]) {
       const w = larg(t, 8, R) + 12;
-      if (x + w > MR) { y -= 15; place(16); x = ML + 19 * MM; }
+      if (x + w > MR) { y -= 15; place(16); x = ML + retrait; }
       arrondi(x, y + 11, w, 14, 7, regime ? GRIS : ROSE, null);
       texte(t, x + 6, y + 2.3, 8, R, regime ? GRIS_TX : ROSE_TX);
       x += w + 4;

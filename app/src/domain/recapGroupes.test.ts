@@ -1,7 +1,7 @@
 // Fiches des groupes envoyées chaque lundi : la fonction « recap-groupes » (supabase/functions/recap-groupes/domaine.ts) reprend les règles de l'app
 // parce qu'elle se déploie à la main. Ces tests comparent les deux sur les mêmes données : si l'un change, l'autre doit suivre.
 import { describe, expect, it } from 'vitest';
-import { alertesMenu, niveauxDuGroupe, platsCommandes } from './menus';
+import { alertesMenu, libelleServis, reperes, niveauxDuGroupe, platsCommandes } from './menus';
 import { dateLongue, resumeProfils } from './groupes';
 import type { Fiche, FicheRecette, Groupe, Menu, Niveau, Profil } from './types';
 import * as srv from '../../../supabase/functions/recap-groupes/domaine';
@@ -54,7 +54,7 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     expect(f.niveaux.map(n => n.total)).toEqual(['11 / 11 pers.', '11 / 11 pers.', '2 / 3 enfants · il manque 1', '3 / 3 enfants']);
     expect(f.niveaux[3]?.plats[0]?.risques).toEqual(['Lactose × 1']);
     expect(f.niveaux[1]?.plats[0]?.risques).toEqual([]);
-    expect(f.restrictions.map(r => r.qui)).toEqual(['1 pers.', '2 pers.', '1 pers.', '1 enfant']);
+    expect(f.restrictions.map(r => r.qui)).toEqual(['1 pers.', 'A · 2 pers.', '1 pers.', '1 enfant']);
     expect(f.alertes.filter(a => a.plat === 'DESSERT')[1]?.texte).toMatch(/^ \(menu enfant\) — Lactose/);
   });
 
@@ -90,6 +90,15 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     // sans effectif : le bœuf (kiwi au pluriel, curry) reste signalé, des deux côtés
     expect(srv.alertesMenu(g.niveaux, g.profils, srvFrs, srvFiches)).toEqual(alertesMenu(t, lignes, appFrs, appFiches));
     expect(alertesMenu(t, lignes, appFrs, appFiches)[0]?.allergenes).toEqual(['Kiwis', 'Curry']);
+  });
+
+  it('personne à plus de deux restrictions : « 1 pers. A » à la suite du plat, « A · 1 pers. » dans les restrictions', () => {
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 12, profils: [{ id: 'a', nb: 1, allergenes: ['Tomate', 'Vinaigre', 'Agrume'], regimes: [] }],
+      niveaux: [{ nom: 'T', plats: [{ text: 'Bœuf', qte: 11 }, { text: 'Assiette maison', qte: 1, pour: ['a'] }] }] });
+    const f = srv.construireFiche(g, [], srvFrs, srvFiches);
+    expect(f.niveaux[0]?.plats.map(p => p.servi)).toEqual(['', libelleServis(g.profils, reperes(g.profils))]);
+    expect(f.niveaux[0]?.plats[1]?.servi).toBe('1 pers. A');
+    expect(f.restrictions).toEqual([{ qui: 'A · 1 pers.', allergenes: ['Tomate', 'Vinaigre', 'Agrume'], regimes: [] }]);
   });
 
   it('plats servis : seuls les plats avec un nombre dès qu\'un nombre est saisi', () => {
