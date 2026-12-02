@@ -281,7 +281,7 @@ function Niveaux({ niveaux, affiches, pax, enfants, personnes, onChange }: { niv
     });
   };
 
-  const attentes = affiches.map(n => n.plats.map(b => (enfants > 0 || !n.enfant ? resteAAdapter(n, b, profilsDe(personnes, n.enfant), fichesRecette, fiches) : [])));
+  const attentes = affiches.map(n => n.plats.map(b => (enfants > 0 || !n.enfant ? resteAAdapter(n, b, profilsDe(personnes, n.enfant), fichesRecette, fiches, effectif(n, pax, enfants)) : [])));
   const aChoisir = attentes.flat().reduce((t, l) => t + l.length, 0);
   const concernes = visibles.some(({ n }) => n.plats.some(b => !estRemplacant(n, b) && personnesConcernees(b, profilsDe(personnes, n.enfant), fichesRecette, fiches).length > 0));
 

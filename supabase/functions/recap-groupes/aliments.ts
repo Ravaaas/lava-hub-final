@@ -19,6 +19,9 @@ export const norm = (t: string): string =>
 
 const VEGETAL = /\b(lait|creme|beurre|fromage|yaourt|yogourt|yoghourt|chantilly)( de | d | )(coco|amande|soja|avoine|riz|noisette|cajou|cacahuete|cacao|karite|sesame|vegetal|vegan|marron|chataigne|cassis|menthe|banane|mure|peche|framboise|pistache)\b/g;
 
+/** Vinaigres de cidre, de vin… : le mot qui suit n'est pas une boisson alcoolisée. */
+const VINAIGRES = /\bvinaigres?( (de|d|du|au|a|l|vieux|vin|blanc|rouge|jaune))* (cidre|vin|xeres|champagne|banyuls|porto|madere|sake|bourbon|rhum|biere)( (blanc|rouge|jaune))?\b/g;
+
 const CHARCUTERIE_PORC = ["porc", "cochon", "cochonnet", "jambon", "lard", "lardons", "bacon", "chorizo", "saucisson", "saucisse", "pancetta", "guanciale", "coppa", "mortadelle",
   "rillettes", "boudin", "andouille", "andouillette", "couenne", "speck", "prosciutto", "serrano", "ibérique", "pata negra", "nduja", "lomo", "travers", "echine", "saindoux", "lardo"];
 
@@ -53,7 +56,7 @@ export const FAMILLES: Record<string, Famille> = {
   fromage: { cles: ["fromage"], termes: FROMAGES, sans: VEGETAL },
   oeuf: { cles: ["œuf"], termes: ["œuf", "jaune d'œuf", "blanc d'œuf", "meringue", "mayonnaise", "mayo", "aioli", "hollandaise", "béarnaise", "sabayon", "omelette", "crème anglaise", "crème brûlée", "crème pâtissière"] },
   miel: { cles: ["miel"], termes: ["miel", "hydromel"] },
-  alcool: { cles: ["alcool"], termes: ["alcool", "vin", "cognac", "armagnac", "calvados", "rhum", "whisky", "vodka", "gin", "bière", "champagne", "prosecco", "porto", "xérès", "madère", "marsala",
+  alcool: { cles: ["alcool"], sans: VINAIGRES, termes: ["alcool", "vin", "cognac", "armagnac", "calvados", "rhum", "whisky", "vodka", "gin", "bière", "champagne", "prosecco", "porto", "xérès", "madère", "marsala",
     "vermouth", "pastis", "anisette", "liqueur", "kirsch", "grand marnier", "cointreau", "amaretto", "sake", "mirin", "cidre", "eau-de-vie", "tequila", "mezcal", "limoncello", "chartreuse",
     "bourbon", "brandy", "sherry", "sangria", "sauternes", "banyuls", "pineau", "flambé"] },
   "fruits rouges": { cles: ["fruit rouge", "fruits rouges", "baie"], termes: ["fruits rouges", "fruit rouge", "fraise", "framboise", "cerise", "griotte", "myrtille", "mûre", "groseille", "cassis",
@@ -112,6 +115,21 @@ export function trouverTerme(termes: readonly string[], textes: readonly string[
   }
   return undefined;
 }
+
+/**
+ * Premier texte qui contient une allergie écrite à la main, au singulier comme au pluriel (« Oignons » trouve « OIGNON », « noisette » trouve
+ * « NOISETTES TORRÉFIÉES »), mais « ail » ne trouve pas « caille ».
+ */
+export function chercherMot(mot: string, textes: readonly string[]): string | undefined {
+  const mots = norm(mot).split(" ").filter(Boolean)
+    .map((m) => (m.length > 3 ? m.replace(/[sx]$/, "") : m).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(s|x)?");
+  if (!mots.length) return undefined;
+  const re = new RegExp(`(^|[^a-z0-9])${mots.join(" ")}($|[^a-z0-9])`);
+  return textes.find((t) => re.test(norm(t)));
+}
+
+/** Plat écrit à la main : ce qui suit « sans », jusqu'à la ponctuation ou « avec », n'est pas dans le plat (« Magret sans vinaigre agrume »). */
+export const sansExclusions = (texte: string): string => texte.replace(/\bsans\b(?:(?! avec\b| [-–—] )[^,;.:+/()|&])*/gi, " ");
 
 /** Ce qu'un régime exclut, trouvé dans les allergènes déclarés du plat, puis dans ses textes : l'aliment (par exemple « bœuf » pour un végétarien). */
 export function trouverPourRegime(regime: string, textes: readonly string[], allergenes: readonly string[] = []): { terme: string; texte: string } | undefined {

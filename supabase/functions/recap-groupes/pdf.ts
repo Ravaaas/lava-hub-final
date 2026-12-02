@@ -128,11 +128,11 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
       let rempl = "";
       const derniere = nom[nom.length - 1] ?? [];
       const wDerniere = derniere.reduce((t, m) => t + (m.sp ? R.widthOfTextAtSize(" ", 9) : 0) + m.f.widthOfTextAtSize(m.t, 9), 0);
-      const suffixe = p.remplace ? ` · ${p.remplace}` : "";   // « 1 sans viande » ou « à la place de … »
+      const suffixe = p.servi ? ` · ${p.servi}` : "";   // « 1 sans viande », « 1 f enceinte » ou « à la place de … »
       const inline = !!suffixe && wDerniere + B.widthOfTextAtSize(net(suffixe), 8) <= TX;
-      const apres = !!suffixe && !inline ? couper([{ t: p.remplace, f: B }], TX, 8) : [];
+      const apres = !!suffixe && !inline ? couper([{ t: p.servi, f: B }], TX, 8) : [];
       rempl = inline ? suffixe : "";
-      const pastilles = [...p.pour.map((t) => ({ t, pour: true })), ...p.risques.map((t) => ({ t, pour: false }))];
+      const pastilles = p.risques;
       const h = Math.max(17, 3 + nom.length * 11.5 + apres.length * 10 + (pastilles.length ? 14 : 0) + 3);
       place(h);
       const haut = y;
@@ -147,12 +147,11 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
       if (pastilles.length) {
         yy -= 14;
         let x = XT;
-        if (p.pour.length) { espace("Pour", x, yy + 1, 6.5, 0.8, MUTE); x += larg("POUR", 6.5, B) + 4 * 0.8 + 5; }
         for (const t of pastilles) {
-          const w = larg(t.t, 7.5, B) + 11;
+          const w = larg(t, 7.5, B) + 11;
           if (x + w > MR - 4) break;
-          arrondi(x, yy + 10, w, 11.5, 5.7, WHITE, t.pour ? RED : hex("#EDD8D8"), 0.7);
-          texte(t.t, x + 5.5, yy + 1.8, 7.5, B, t.pour ? ROSE_TX : RED);
+          arrondi(x, yy + 10, w, 11.5, 5.7, WHITE, hex("#EDD8D8"), 0.7);
+          texte(t, x + 5.5, yy + 1.8, 7.5, B, RED);
           x += w + 4;
         }
       }

@@ -700,3 +700,33 @@ describe('plat réservé à certaines personnes (« Pour qui »)', () => {
     expect(alertes(niveau({}), p)[0]).toEqual(['Volaille bien cuite', 1, false]);
   });
 });
+
+describe('une personne qui a son propre plat à un temps', () => {
+  const profils: Profil[] = [{ id: 'a', nb: 1, allergenes: ['Vinaigre'], regimes: [] }, { id: 'b', nb: 1, allergenes: [], regimes: ['Sans viande'] }];
+  const niveau = (base: number): Niveau => ({ nom: 'Temps 1', plats: [
+    { texte: 'Tartare de veau, vinaigre', qte: base }, { texte: 'Tartare maison', qte: 1, pour: ['a'] }, { texte: 'Betterave', qte: 1, pour: ['b'] },
+  ] });
+  const alertes = (n: Niveau, taille?: { pax: number; enfants: number }) => alertesMenu([n], profils, [], [], taille).map(a => [a.plat, a.personnes]);
+  const reste = (n: Niveau, convives?: number) => resteAAdapter(n, n.plats[0] as Niveau['plats'][number], profils, [], [], convives).map(p => p.id);
+
+  it('nombres justes : elle n\'est plus vérifiée contre les autres plats du temps', () => {
+    expect(alertes(niveau(10), { pax: 12, enfants: 0 })).toEqual([]);
+    expect(reste(niveau(10), 12)).toEqual([]);
+  });
+  it('nombres qui ne tombent pas juste, ou effectif inconnu : tout le monde reste vérifié', () => {
+    expect(alertes(niveau(12), { pax: 12, enfants: 0 })).toEqual([['Tartare de veau, vinaigre', 2]]);
+    expect(reste(niveau(12), 12)).toEqual(['a', 'b']);
+    expect(alertes(niveau(10))).toEqual([['Tartare de veau, vinaigre', 2]]);
+  });
+  it('ligne de personnes servie en partie seulement : elle reste vérifiée', () => {
+    const p: Profil[] = [{ id: 'a', nb: 2, allergenes: ['Vinaigre'], regimes: [] }];
+    const n: Niveau = { nom: 'T', plats: [{ texte: 'Tartare, vinaigre', qte: 11 }, { texte: 'Tartare maison', qte: 1, pour: ['a'] }] };
+    expect(alertesMenu([n], p, [], [], { pax: 12, enfants: 0 }).map(a => a.personnes)).toEqual([2]);
+  });
+  it('plat adapté d\'un autre plat : la personne n\'est comptée que là où elle est remplacée', () => {
+    const n: Niveau = { nom: 'Temps 2', plats: [
+      { texte: 'Magret de canard, vinaigre', qte: 10 }, { texte: 'Risotto', qte: 1, remplace: 'Magret de canard, vinaigre', pour: ['b'] }, { texte: 'Magret maison', qte: 1, pour: ['a'] },
+    ] };
+    expect(alertesMenu([n], profils, [], [], { pax: 12, enfants: 0 }).map(a => [a.plat, a.personnes, a.adapte])).toEqual([['Magret de canard, vinaigre', 1, true]]);
+  });
+});

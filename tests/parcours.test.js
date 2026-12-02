@@ -1068,6 +1068,27 @@ scenario('Groupes plat réservé à une personne', {}, async (a) => {
   await a.attendEcriture('groupes', 'POST');
   await a.clic('Déjeuner Flinois');
   check('fiche : plus de plat à adapter', await a.attend('Volaille bien cuite') && !(await a.voit('Plats à adapter')) && !(await a.voit('Conflit')), (await a.texte()).slice(0, 500));
+  check('fiche : plat réservé et plat adapté écrits pareil', await a.voit('Volaille bien cuite · 1 f enceinte') && await a.voit('HOUMOUS BETTERAVE · 7 sans viande') && !(await a.voit('F enceinte · 1 pers.')), (await a.texte()).slice(0, 500));
+});
+
+scenario('Groupes personne servie à part', {}, async (a) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.remplir('Nom du groupe', 'Dîner Huber'); await a.remplir('Nombre de personnes', '12');
+  await a.remplir('Plat libre (Plat)', 'Tartare de veau, vinaigre blanc'); await a.clic('Libre', 1);
+  await a.remplir('Plat libre (Plat)', 'Tartare sans vinaigre'); await a.clic('Libre', 1);
+  await a.remplir('Plat libre (Plat)', 'Betterave, vinaigre de cidre'); await a.clic('Libre', 1);
+  await a.clic('Ajouter une personne'); await a.remplir('Autre allergie ou intolérance — ligne 1', 'Vinaigres'); await a.clic('Ajouter');
+  await a.clic('Ajouter une personne'); await a.clic('Sans viande'); await a.clic('Sans alcool');
+  await a.clic('Pour qui — Tartare sans vinaigre'); await a.clic('1 pers. — Vinaigres');
+  await a.clic('Pour qui — Betterave, vinaigre de cidre'); await a.clic('1 pers. — Sans viande · Sans alcool');
+  await a.remplir('Nombre — Tartare de veau, vinaigre blanc', '10'); await a.remplir('Nombre — Tartare sans vinaigre', '1'); await a.remplir('Nombre — Betterave, vinaigre de cidre', '1');
+  check('chacun son plat et total juste : rien à adapter', await a.attend('Total : 12 / 12 pers.') && !(await a.voit('à choisir')), (await a.texte()).replace(/^[\s\S]*niveaux du menu/i, '').slice(0, 500));
+  await a.clic('Enregistrer');
+  await a.attendEcriture('groupes', 'POST');
+  await a.clic('Dîner Huber');
+  check('fiche : pas de plat à adapter ni de conflit', await a.attend('Tartare sans vinaigre') && !(await a.voit('Plats à adapter')) && !(await a.voit('Conflit')), (await a.texte()).slice(0, 600));
 });
 
 scenario('Journal', {}, async (a) => {

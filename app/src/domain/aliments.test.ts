@@ -1,7 +1,7 @@
 // Plats à adapter : régimes (végétarien, végétalien, sans viande, sans porc, sans alcool, halal) et mots généraux écrits à la main (fromage, viande…).
 import { describe, expect, it } from 'vitest';
 import { alertesMenu, propositionsPour, restrictionsServies } from './menus';
-import { familleDuMot, trouverPourRegime, trouverTerme, FAMILLES } from '../../../supabase/functions/recap-groupes/aliments';
+import { chercherMot, familleDuMot, sansExclusions, trouverPourRegime, trouverTerme, FAMILLES } from '../../../supabase/functions/recap-groupes/aliments';
 import * as srv from '../../../supabase/functions/recap-groupes/domaine';
 import type { Fiche, FicheRecette, Niveau, Profil } from './types';
 
@@ -39,7 +39,7 @@ describe('régimes : aliments exclus repérés dans le nom, les éléments et le
     expect(regime('Sans porc', 'Salade, lardons et jambon cru')).toBe('jambon');
     expect(regime('Sans porc', 'Poulet rôti')).toBeUndefined();
     expect(regime('Sans alcool', 'Sauce au vin blanc')).toBe('vin');
-    expect(regime('Sans alcool', 'Vinaigrette au vinaigre de cidre')).toBe('cidre');   // cidre est un alcool ; vinaigre non
+    expect(regime('Sans alcool', 'Vinaigrette au vinaigre de cidre')).toBeUndefined();   // cidre est un alcool, vinaigre de cidre non
     expect(regime('Sans alcool', 'Vinaigre balsamique')).toBeUndefined();
     expect(regime('Halal', 'Pâtes au chorizo')).toBe('chorizo');
     expect(regime('Halal', 'Poulet au rhum')).toBe('rhum');
@@ -166,5 +166,33 @@ describe('alternatives proposées à la place d\'un plat en conflit : la carte a
     expect(propositionsPour(niveaux, 5, conflit, [{ nb: 1, allergenes: [], regimes: ['Sans viande'] }], frs, [])).toEqual([]);
     const horsCarte = frs.map(f => ({ ...f, statut: f.id === 't' ? 'carte' : 'archive' })) as unknown as FicheRecette[];
     expect(propositionsPour(niveaux, 0, conflit, [{ nb: 1, allergenes: [], regimes: ['Sans viande'] }], horsCarte, [])).toEqual([]);
+  });
+});
+
+describe('allergie écrite à la main, vinaigres, « sans » dans un plat écrit à la main', () => {
+  it('au pluriel ou au singulier : l\'ingrédient est trouvé', () => {
+    expect(chercherMot('Oignons', ['FOND BLANC', 'OIGNON'])).toBe('OIGNON');
+    expect(chercherMot('Oignons rouges', ['OIGNON ROUGE'])).toBe('OIGNON ROUGE');
+    expect(chercherMot('Noisette', ['NOISETTES TORRÉFIÉES'])).toBe('NOISETTES TORRÉFIÉES');
+    expect(chercherMot('Anchois', ['GARUM ANCHOIS'])).toBe('GARUM ANCHOIS');
+    expect(chercherMot('Ail', ['Caille rôtie'])).toBeUndefined();
+    expect(chercherMot('Ails', ['AIL'])).toBe('AIL');
+  });
+  it('un vinaigre de cidre ou de vin n\'est pas de l\'alcool', () => {
+    for (const v of ['VINAIGRE CIDRE', 'VINAIGRE DE CIDRE', 'Vinaigre de vin rouge', 'Vinaigre de vin de Xérès', 'vinaigre de xérès', 'Vinaigre de vieux vin']) expect(regime('Sans alcool', v), v).toBeUndefined();
+    expect(regime('Halal', 'VINAIGRE CIDRE')).toBeUndefined();
+    expect(regime('Sans alcool', 'CIDRE BRUT')).toBe('cidre');
+    expect(regime('Sans alcool', 'Vinaigre blanc, vin blanc')).toBe('vin');
+    expect(regime('Sans alcool', 'VINAIGRE CIDRE', 'Sauce au cidre')).toBe('cidre');
+  });
+  it('les mots qui suivent « sans », jusqu\'à la ponctuation ou « avec », ne comptent pas', () => {
+    expect(sansExclusions('Magret sans vinaigre agrume').trim()).toBe('Magret');
+    expect(sansExclusions('Tartare sans vinaigre, gel citron')).toContain('gel citron');
+    expect(sansExclusions('Salade sans noix avec citron')).toContain('avec citron');
+    expect(sansExclusions('Sauce sansho')).toBe('Sauce sansho');
+    const libre = (texte: string, ...allergenes: string[]) => alertesMenu([{ nom: 'P', plats: [{ texte, qte: 1 }] }], [{ nb: 1, allergenes, regimes: [] }], [], []);
+    expect(libre('Magret sans vinaigre agrume', 'Vinaigre', 'Agrume')).toEqual([]);
+    expect(libre('Tartare sans vinaigre, gel citron', 'Vinaigre', 'Agrume').map(a => [a.allergenes, a.indices?.['Agrume']])).toEqual([[['Agrume'], 'citron']]);
+    expect(libre('Poulet sans peau, oignons confits', 'Oignon').map(a => [a.allergenes, a.indices])).toEqual([[['Oignon'], undefined]]);
   });
 });

@@ -4,7 +4,7 @@
 // (app/src/domain/recapGroupes.test.ts) compare les deux sur les mêmes données : en changer une, changer l'autre.
 // Seule dépendance : la liste d'aliments `aliments.ts`, partagée avec l'app (Deno et Vitest lisent ce fichier).
 
-import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme } from "./aliments.ts";
+import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme, chercherMot, sansExclusions } from "./aliments.ts";
 
 // ── Lecture prudente des colonnes (valeur inattendue = valeur vide) ──
 const texte = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -167,6 +167,8 @@ export const clePlat = (p: Plat): string => ("frId" in p ? p.frId : p.texte);
 export const platsCommandes = (n: Niveau): PlatCompte[] =>
   n.plats.some((p) => p.qte !== null) ? n.plats.filter((p) => p.qte !== null || p.remplace !== undefined || (p.pour?.length ?? 0) > 0) : n.plats;
 export const libelleProfil = (p: Profil): string => [...p.allergenes, ...p.regimes].join(" · ");
+/** « 1 f enceinte, 2 gluten · végétarien » : les personnes nommées à la suite d'un plat. */
+export const libelleServis = (profils: readonly Profil[]): string => profils.map((x) => `${x.nb} ${libelleProfil(x).toLowerCase()}`).join(", ");
 export const personnesDuPlat = (p: PlatCompte, profils: readonly Profil[]): Profil[] =>
   profils.filter((x) => x.id !== undefined && p.pour?.includes(x.id)).map((x) => (p.qte !== null && p.qte < x.nb ? { ...x, nb: p.qte } : x));   // ligne partagée entre plusieurs plats : la part de celui-ci
 
@@ -190,7 +192,7 @@ export function platAffiche(p: Plat, frs: readonly FicheRecette[]): { nom: strin
 const sansAccents = norm;
 export const estAllergieLibre = (a: string): boolean => !ALLERGENES.some((x) => sansAccents(x) === sansAccents(a));
 function textesDuPlat(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fiche[]): string[] {
-  if ("texte" in p) return [p.texte];
+  if ("texte" in p) return [sansExclusions(p.texte)];
   const fr = frs.find((f) => f.id === p.frId);
   if (!fr) return [];
   const out = [fr.nom];
@@ -207,12 +209,6 @@ function textesDuPlat(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fi
   for (const e of elementsResolus(fr, fiches)) { if (e.fiche) parcourir(e.fiche); else out.push(e.nom); }
   return out;
 }
-function chercherMot(mot: string, textes: readonly string[]): string | undefined {
-  const m = sansAccents(mot).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  if (!m) return undefined;
-  const re = new RegExp(`(^|[^a-z0-9])${m}(s|x)?($|[^a-z0-9])`);
-  return textes.find((t) => re.test(sansAccents(t)));
-}
 export interface Alerte { plat: string; allergenes: string[]; personnes: number; indices?: Record<string, string>; remplacants?: string[]; adapte?: boolean; enfant?: boolean }
 
 /** Allergies, mots libres et régimes que ce plat contredit, où ils ont été trouvés, et les lignes de personnes concernées. */
@@ -223,7 +219,7 @@ function contredit(p: Plat, allergenes: readonly string[], profils: readonly Pro
     for (const a of libres) {
       const famille = familleDuMot(a);
       if (famille) { const t = trouverTerme(famille.termes, textes, famille.sans); if (t) indices[a] = t.terme; }
-      else { const t = chercherMot(a, textes); if (t !== undefined) indices[a] = t; }
+      else { const t = chercherMot(a, textes); if (t !== undefined) indices[a] = "texte" in p ? p.texte : t; }
     }
     for (const r of regimes) { const t = trouverPourRegime(r, textes, allergenes); if (t) indices[r] = t.terme; }
   }
@@ -238,9 +234,9 @@ const exigences = (profils: readonly Profil[]) => ({
   libres: [...new Set(profils.flatMap((p) => p.allergenes).filter(estAllergieLibre))],
 });
 
-export function alertesMenu(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] {
+export function alertesMenu(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], taille?: { pax: number; enfants: number }): Alerte[] {
   // adultes et enfants séparés : un même dessert peut convenir aux uns et pas aux autres
-  return [false, true].flatMap((enfant) => alertesPublic(niveaux.filter((n) => !!n.enfant === enfant), profilsDe(profils, enfant), frs, fiches)
+  return [false, true].flatMap((enfant) => alertesPublic(niveaux.filter((n) => !!n.enfant === enfant), profilsDe(profils, enfant), frs, fiches, !taille ? 0 : enfant ? taille.enfants : Math.max(0, taille.pax - taille.enfants))
     .map((a) => (enfant ? { ...a, enfant } : a)));
 }
 
@@ -261,22 +257,41 @@ function convivesDe(n: Niveau, p: PlatCompte, profils: readonly Profil[]): reado
   return reserve ? relies : profils;
 }
 
+/**
+ * Personnes qui ne mangent pas le plat `b` parce qu'elles ont le leur à ce temps : toute leur ligne est servie par des plats qui leur sont
+ * réservés (hors remplaçants de `b`), et le total du niveau tombe juste sur ses `convives`. Dans le doute, personne.
+ */
+function servisAPart(n: Niveau, b: PlatCompte, profils: readonly Profil[], convives: number): Set<Profil> {
+  if (convives <= 0 || totalNiveau(n, convives).ecart !== 0) return new Set();
+  const couverts = new Map<Profil, number>();
+  for (const q of n.plats) {
+    if (q === b || q.qte === null || q.remplace === clePlat(b)) continue;
+    const relies = profils.filter((x) => x.id !== undefined && q.pour?.includes(x.id));
+    const total = relies.reduce((t, x) => t + x.nb, 0);
+    // un nombre pour plusieurs lignes à la fois, sans les servir toutes : on ne sait pas qui, donc personne
+    if (!relies.length || q.qte > total || (relies.length > 1 && q.qte < total)) continue;
+    for (const x of relies) couverts.set(x, (couverts.get(x) ?? 0) + (relies.length > 1 ? x.nb : q.qte));
+  }
+  return new Set(profils.filter((x) => (couverts.get(x) ?? 0) >= x.nb && !(x.id !== undefined && b.pour?.includes(x.id))));
+}
+
 /** Plats servis des niveaux, chacun une fois (par son nom), avec les personnes qui peuvent le manger. */
-function platsEtConvives(niveaux: readonly Niveau[], profils: readonly Profil[], nomDe: (p: PlatCompte) => string) {
+function platsEtConvives(niveaux: readonly Niveau[], profils: readonly Profil[], nomDe: (p: PlatCompte) => string, convives: number) {
   const vus = new Map<string, { p: PlatCompte; eux: Set<Profil> }>();
   for (const n of niveaux) for (const p of platsCommandes(n)) {
     const nom = nomDe(p);
     const vu = vus.get(nom) ?? { p, eux: new Set<Profil>() };
-    for (const x of convivesDe(n, p, profils)) vu.eux.add(x);
+    const aPart = servisAPart(n, p, profils, convives);
+    for (const x of convivesDe(n, p, profils)) if (!aPart.has(x)) vu.eux.add(x);
     vus.set(nom, vu);
   }
   return [...vus.values()].map(v => ({ p: v.p, siens: profils.filter(x => v.eux.has(x)) }));
 }
 
-function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] {
+function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], convives: number): Alerte[] {
   const { regimes, libres } = exigences(profils);
   if (!profils.some((p) => p.allergenes.length) && !regimes.length) return [];
-  return platsEtConvives(niveaux, profils, p => platAffiche(p, frs).nom).flatMap(({ p, siens }) => {
+  return platsEtConvives(niveaux, profils, p => platAffiche(p, frs).nom, convives).flatMap(({ p, siens }) => {
     const d = platAffiche(p, frs);
     const { indices, contenus, touches } = contredit(p, d.allergenes, siens, regimes, libres, frs, fiches);
     if (!touches.length) return [];
@@ -331,7 +346,8 @@ export function mangeursDe(n: Niveau, p: PlatCompte, profils: readonly Profil[],
 }
 
 // ── Fiche à dessiner (même contenu que la fiche de l'app) ──
-export interface PlatFiche { numero: string; nom: string; remplace: string; pour: string[]; risques: string[] }
+/** `servi` : à la suite du plat, qui le mange (« 1 sans viande ») ou le plat qu'il remplace. */
+export interface PlatFiche { numero: string; nom: string; servi: string; risques: string[] }
 /** `section` : titre « Menu enfant · 3 enfants », porté par le premier niveau du menu enfant. */
 export interface NiveauFiche { nom: string; total: string; ecart: boolean; section?: string; plats: PlatFiche[] }
 export interface FicheGroupe {
@@ -364,7 +380,7 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
   const avecQte = niveaux.some((n) => n.plats.some((p) => p.qte !== null));
   const debuts = niveaux.map((_, i) => niveaux.slice(0, i).reduce((t, n) => t + n.plats.length, 0));
   // seuls les plats pas encore adaptés : un plat adapté est signalé sur sa ligne (« 1 sans viande »)
-  const alertes = alertesMenu(niveauxDuGroupe(g, menus), g.profils, frs, fiches).filter((a) => !a.adapte).map((a) => ({
+  const alertes = alertesMenu(niveauxDuGroupe(g, menus), g.profils, frs, fiches, g).filter((a) => !a.adapte).map((a) => ({
     plat: a.plat,
     texte: `${a.enfant ? " (menu enfant)" : ""} — ${a.allergenes.map((x) => (a.indices?.[x] ? `${x} (${a.indices[x]})` : x)).join(", ")} · ${a.personnes} pers.` +
       (a.remplacants ? (a.adapte ? ` → remplacé par ${a.remplacants.join(", ")}` : ` → ${a.remplacants.join(", ")} : pas assez pour ${a.personnes} pers.`) : ""),
@@ -386,14 +402,13 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
         ecart: ecart !== 0,
         plats: platsCommandes(n).map((p, k) => {
           const d = platAffiche(p, frs);
-          // plat de remplacement : « 1 sans viande » (qui le mange) ; à défaut, le plat qu'il remplace
+          // qui le mange, à la suite du plat : « 1 sans viande », « 1 f enceinte » ; à défaut, le plat qu'il remplace
           const remplacePlat = p.remplace === undefined ? undefined : n.plats.find((q) => clePlat(q) === p.remplace);
           const qui = remplacePlat ? restrictionsServies(remplacePlat, mangeursDe(n, p, profils, frs, fiches), frs, fiches) : "";
-          const remplace = remplacePlat ? qui || `à la place de ${platAffiche(remplacePlat, frs).nom}` : "";
+          const servi = qui || libelleServis(personnesDuPlat(p, profils)) || (remplacePlat ? `à la place de ${platAffiche(remplacePlat, frs).nom}` : "");
           return {
             numero: avecQte ? (p.qte === null ? "–" : String(p.qte)) : String((debuts[i] ?? 0) + k + 1),
-            nom: d.nom, remplace,
-            pour: qui ? [] : personnesDuPlat(p, profils).map((x) => `${libelleProfil(x)} · ${libelleNb(x)}`),   // « 1 sans viande » le dit déjà
+            nom: d.nom, servi,
             risques: d.allergenes.filter((a) => resume.allergenes.includes(a)).map((a) => `${a} × ${resume.effectifs[a] ?? 1}`),
           };
         }),

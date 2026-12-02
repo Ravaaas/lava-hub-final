@@ -1,7 +1,7 @@
 import type { Fiche, FicheRecette, Groupe, Menu, Niveau, Plat, PlatCompte, Profil, Service } from './types';
 import { elementsResolus } from './fichesRecette';
 import { ALLERGENES } from './allergenes';
-import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme } from '../../../supabase/functions/recap-groupes/aliments';
+import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme, chercherMot, sansExclusions } from '../../../supabase/functions/recap-groupes/aliments';
 
 /** Menus à temps fixes : leurs temps sont imposés et ne se modifient pas. */
 const MENUS_FIXES: Record<string, readonly string[]> = {
@@ -108,6 +108,9 @@ export const libelleProfil = (p: Profil): string => [...p.allergenes, ...p.regim
 export const personnesDuPlat = (p: PlatCompte, profils: readonly Profil[]): Profil[] =>
   profils.filter(x => x.id !== undefined && p.pour?.includes(x.id)).map(x => (p.qte !== null && p.qte < x.nb ? { ...x, nb: p.qte } : x));   // ligne partagée entre plusieurs plats : la part de celui-ci
 
+/** « 1 f enceinte, 2 gluten · végétarien » : les personnes nommées à la suite d'un plat, comme pour un plat adapté (« 2 sans viande »). */
+export const libelleServis = (profils: readonly Profil[]): string => profils.map(x => `${x.nb} ${libelleProfil(x).toLowerCase()}`).join(', ');
+
 /** Texte comparé sans accents ni majuscules (« Céleri » = « celeri », « œuf » = « oeuf »). */
 const sansAccents = norm;
 
@@ -122,7 +125,7 @@ export function allergieSaisie(t: string): string {
 
 /** Ce qu'on sait d'un plat pour y chercher une allergie libre : son nom, ses éléments, et les ingrédients de ses fiches techniques (fiches liées comprises). */
 function textesDuPlat(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fiche[]): string[] {
-  if ('texte' in p) return [p.texte];
+  if ('texte' in p) return [sansExclusions(p.texte)];
   const fr = frs.find(f => f.id === p.frId);
   if (!fr) return [];
   const out = [fr.nom];
@@ -138,14 +141,6 @@ function textesDuPlat(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fi
   };
   for (const e of elementsResolus(fr, fiches)) { if (e.fiche) parcourir(e.fiche); else out.push(e.nom); }
   return out;
-}
-
-/** Premier texte qui contient le mot (pluriel compris : « noisette » trouve « NOISETTES TORRÉFIÉES », mais « ail » ne trouve pas « caille »). */
-function chercherMot(mot: string, textes: readonly string[]): string | undefined {
-  const m = sansAccents(mot).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (!m) return undefined;
-  const re = new RegExp(`(^|[^a-z0-9])${m}(s|x)?($|[^a-z0-9])`);
-  return textes.find(t => re.test(sansAccents(t)));
 }
 
 /**
@@ -164,7 +159,7 @@ function contredit(p: Plat, allergenes: readonly string[], profils: readonly Pro
     for (const a of libres) {
       const famille = familleDuMot(a);
       if (famille) { const t = trouverTerme(famille.termes, textes, famille.sans); if (t) indices[a] = t.terme; }
-      else { const t = chercherMot(a, textes); if (t !== undefined) indices[a] = t; }
+      else { const t = chercherMot(a, textes); if (t !== undefined) indices[a] = 'texte' in p ? p.texte : t; }
     }
     for (const r of regimes) { const t = trouverPourRegime(r, textes, allergenes); if (t) indices[r] = t.terme; }
   }
@@ -179,14 +174,18 @@ const exigences = (profils: readonly Profil[]) => ({
   libres: [...new Set(profils.flatMap(p => p.allergenes).filter(estAllergieLibre))],
 });
 
+/** Nombre de personnes d'un groupe, enfants compris : sans lui, personne n'est considéré comme servi à part. */
+export interface Taille { pax: number; enfants: number }
+const convivesDuPublic = (enfant: boolean, t: Taille | undefined): number => (t ? effectif({ nom: '', plats: [], enfant }, t.pax, t.enfants) : 0);
+
 /**
  * Plats qui contiennent une allergie déclarée ou un aliment exclu par un régime, chacun une fois, avec les personnes concernées.
  * Allergènes réglementaires : ceux du plat. Allergies libres (Kiwi, Fromage…) : cherchées dans le nom, les éléments et les ingrédients du plat,
  * un mot général (viande, fromage, fruits de mer…) trouvant tous ses aliments. Régimes : voir `REGLES_REGIMES` (supabase/functions/recap-groupes/aliments.ts).
  */
-export function alertesMenu(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] {
+export function alertesMenu(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], taille?: Taille): Alerte[] {
   // adultes et enfants séparés : un même dessert peut convenir aux uns et pas aux autres
-  return [false, true].flatMap(enfant => alertesPublic(niveaux.filter(n => !!n.enfant === enfant), profilsDe(profils, enfant), frs, fiches)
+  return [false, true].flatMap(enfant => alertesPublic(niveaux.filter(n => !!n.enfant === enfant), profilsDe(profils, enfant), frs, fiches, convivesDuPublic(enfant, taille))
     .map(a => (enfant ? { ...a, enfant } : a)));
 }
 
@@ -202,22 +201,41 @@ function convivesDe(n: Niveau, p: PlatCompte, profils: readonly Profil[]): reado
   return reserve ? relies : profils;
 }
 
+/**
+ * Personnes qui ne mangent pas le plat `b` parce qu'elles ont le leur à ce temps : toute leur ligne est servie par des plats qui leur sont
+ * réservés (hors remplaçants de `b`), et le total du niveau tombe juste sur ses `convives`. Dans le doute, personne.
+ */
+function servisAPart(n: Niveau, b: PlatCompte, profils: readonly Profil[], convives: number): Set<Profil> {
+  if (convives <= 0 || totalNiveau(n, convives).ecart !== 0) return new Set();
+  const couverts = new Map<Profil, number>();
+  for (const q of n.plats) {
+    if (q === b || q.qte === null || q.remplace === clePlat(b)) continue;
+    const relies = profils.filter((x) => x.id !== undefined && q.pour?.includes(x.id));
+    const total = relies.reduce((t, x) => t + x.nb, 0);
+    // un nombre pour plusieurs lignes à la fois, sans les servir toutes : on ne sait pas qui, donc personne
+    if (!relies.length || q.qte > total || (relies.length > 1 && q.qte < total)) continue;
+    for (const x of relies) couverts.set(x, (couverts.get(x) ?? 0) + (relies.length > 1 ? x.nb : q.qte));
+  }
+  return new Set(profils.filter((x) => (couverts.get(x) ?? 0) >= x.nb && !(x.id !== undefined && b.pour?.includes(x.id))));
+}
+
 /** Plats servis des niveaux, chacun une fois (par son nom), avec les personnes qui peuvent le manger. */
-function platsEtConvives(niveaux: readonly Niveau[], profils: readonly Profil[], nomDe: (p: PlatCompte) => string) {
+function platsEtConvives(niveaux: readonly Niveau[], profils: readonly Profil[], nomDe: (p: PlatCompte) => string, convives: number) {
   const vus = new Map<string, { p: PlatCompte; eux: Set<Profil> }>();
   for (const n of niveaux) for (const p of platsCommandes(n)) {
     const nom = nomDe(p);
     const vu = vus.get(nom) ?? { p, eux: new Set<Profil>() };
-    for (const x of convivesDe(n, p, profils)) vu.eux.add(x);
+    const aPart = servisAPart(n, p, profils, convives);
+    for (const x of convivesDe(n, p, profils)) if (!aPart.has(x)) vu.eux.add(x);
     vus.set(nom, vu);
   }
   return [...vus.values()].map(v => ({ p: v.p, siens: profils.filter(x => v.eux.has(x)) }));
 }
 
-function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] {
+function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], convives: number): Alerte[] {
   const { regimes, libres } = exigences(profils);
   if (!profils.some(p => p.allergenes.length) && !regimes.length) return [];
-  return platsEtConvives(niveaux, profils, p => platAffiche(p, frs, fiches).nom).flatMap(({ p, siens }) => {
+  return platsEtConvives(niveaux, profils, p => platAffiche(p, frs, fiches).nom, convives).flatMap(({ p, siens }) => {
     const d = platAffiche(p, frs, fiches);
     const { indices, contenus, touches } = contredit(p, d.allergenes, siens, regimes, libres, frs, fiches);
     if (!touches.length) return [];
@@ -368,11 +386,12 @@ export function marquerNombresSaisis(niveaux: readonly Niveau[], pax: number, pr
  * Personnes pour qui il reste un plat adapté à choisir sous le plat `b` du niveau, avec leur nombre : celles qu'il contredit moins celles
  * que les plats de remplacement servent déjà. Rien si `b` n'est servi à personne au choix (d'autres plats ont un nombre, pas lui).
  */
-export function resteAAdapter(n: Niveau, b: PlatCompte, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Profil[] {
+export function resteAAdapter(n: Niveau, b: PlatCompte, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[], convives = 0): Profil[] {
   if (estRemplacant(n, b)) return [];
   const bases = n.plats.filter(p => !estRemplacant(n, p));
   if (b.qte === null && bases.length > 1 && bases.some(p => p.qte !== null)) return [];
-  return partsAdaptees(n, b, profils, frs, fiches).reste;
+  const aPart = new Set([...servisAPart(n, b, profils, convives)].map(x => x.id));
+  return partsAdaptees(n, b, profils, frs, fiches).reste.filter(x => !aPart.has(x.id));
 }
 
 /** Sert `plat` aux personnes `ids` à la place du plat de clé `cible` : complète le remplaçant déjà là, relie un plat du niveau, ou l'ajoute. */
@@ -434,7 +453,7 @@ export function propositionsPour(
 
 /** Plats du menu d'un groupe qui contiennent une allergie déclarée par le groupe. */
 export const alertesGroupe = (g: Groupe, menus: readonly Menu[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] =>
-  alertesMenu(niveauxDuGroupe(g, menus), g.profils, frs, fiches);
+  alertesMenu(niveauxDuGroupe(g, menus), g.profils, frs, fiches, g);
 
 /** « Conflit : CASSOLETTE (Moutarde) +1 » pour la carte d'un groupe ; les plats déjà adaptés n'y figurent pas. */
 export const resumeAlertes = (toutes: readonly Alerte[]): string => {

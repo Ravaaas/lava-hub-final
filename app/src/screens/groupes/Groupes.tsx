@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ContactGroupe, Groupe } from '../../domain/types';
-import { alertesGroupe, clePlat, effectif, libelleNb, profilsDe, libelleProfil, niveauxDuGroupe, personnesDuPlat, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, mangeursDe, totalNiveau } from '../../domain/menus';
+import { alertesGroupe, clePlat, effectif, libelleNb, profilsDe, niveauxDuGroupe, personnesDuPlat, libelleServis, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, mangeursDe, totalNiveau } from '../../domain/menus';
 import { AlertesMenu } from './AlertesMenu';
 import { contactsUniques, csvContacts, dateCourte, dateLongue, erreurGroupe, euros, groupesFiltres, libellePax, libelleReglement, resumeProfils } from '../../domain/groupes';
 import { contient, heureFr, pluriel } from '../../domain/texte';
@@ -154,17 +154,16 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
                 <div className="fdoc-steps">{platsCommandes(n).map((p, k) => {
                   const d = platAffiche(p, fichesRecette, fiches);
                   const risques = d.allergenes.filter(a => public_.allergenes.includes(a));
-                  // plat de remplacement : « 1 sans viande » (qui le mange) ; à défaut, le plat qu'il remplace
+                  // qui le mange, à la suite du plat : « 1 sans viande », « 1 f enceinte » ; à défaut, le plat qu'il remplace
                   const remplace = p.remplace === undefined ? undefined : n.plats.find(q => clePlat(q) === p.remplace);
                   const qui = remplace ? restrictionsServies(remplace, mangeursDe(n, p, profils, fichesRecette, fiches), fichesRecette, fiches) : '';
-                  const servi = remplace ? qui || `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '';
-                  const pour = qui ? [] : personnesDuPlat(p, profils);   // « 1 sans viande » le dit déjà
+                  const servi = qui || libelleServis(personnesDuPlat(p, profils)) || (remplace ? `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '');
                   return (
                     <div key={k} className="fdoc-step">
                       {avecQte
                         ? <div className="fdoc-snum fdoc-qte" aria-label={p.qte === null ? 'Nombre non précisé' : `${p.qte} ×`}>{p.qte ?? '–'}</div>
                         : <div className="fdoc-snum">{(debuts[i] ?? 0) + k + 1}</div>}
-                      <div className="fdoc-stxt">{d.nom}{servi && <span className="fdoc-remplace"> · {servi}</span>}{pour.length > 0 && <div className="fdoc-pour"><span className="fdoc-pour-lib">Pour</span>{pour.map(x => <span key={x.id} className="fdoc-pour-tag">{libelleProfil(x)} · {libelleNb(x)}</span>)}</div>}{risques.length > 0 && <div className="fr-sr-allerg" style={{ margin: '0.3rem 0 0' }}><Etiquettes liste={risques} effectifs={public_.effectifs} /></div>}</div>
+                      <div className="fdoc-stxt">{d.nom}{servi && <span className="fdoc-remplace"> · {servi}</span>}{risques.length > 0 && <div className="fr-sr-allerg" style={{ margin: '0.3rem 0 0' }}><Etiquettes liste={risques} effectifs={public_.effectifs} /></div>}</div>
                     </div>
                   );
                 })}</div>

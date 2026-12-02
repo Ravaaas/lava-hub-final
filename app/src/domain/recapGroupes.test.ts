@@ -62,7 +62,7 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     const partage: Niveau[] = [{ nom: 'Plat', plats: [{ frId: 'b', qte: 8 }, { texte: 'Risotto', qte: 2, remplace: 'b', pour: ['x'] }, { texte: 'Truite', qte: 5, remplace: 'b', pour: ['x'] }] }];
     const lignes: Profil[] = [{ id: 'x', nb: 7, allergenes: ['Gluten'], regimes: [] }];
     const f = srv.construireFiche(srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 15, profils: lignes, niveaux: partage.map(n => ({ nom: n.nom, plats: n.plats.map(({ texte, ...p }: Record<string, unknown>) => (texte === undefined ? p : { ...p, text: texte })) })) }), [], srvFrs, srvFiches);
-    expect(f.niveaux[0]?.plats.map(p => p.remplace)).toEqual(['', '2 gluten', '5 gluten']);
+    expect(f.niveaux[0]?.plats.map(p => p.servi)).toEqual(['', '2 gluten', '5 gluten']);
   });
 
   it('plat réservé par « Pour qui » : les autres personnes ne sont pas à adapter dessus', () => {
@@ -74,6 +74,22 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 15, profils: lignes, niveaux: bruts });
     expect(srv.alertesMenu(g.niveaux, g.profils, srvFrs, srvFiches)).toEqual(app);
     expect(srv.construireFiche(g, [], srvFrs, srvFiches).alertes).toEqual([]);
+    // même écriture pour le plat réservé et pour le plat adapté
+    expect(srv.construireFiche(g, [], srvFrs, srvFiches).niveaux[0]?.plats.map(p => p.servi)).toEqual(['1 f enceinte', '', '7 sans viande']);
+  });
+
+  it('personne avec son propre plat, allergie au pluriel, vinaigre de cidre : mêmes réponses des deux côtés', () => {
+    const t: Niveau[] = [{ nom: 'T', plats: [{ frId: 'b', qte: 10 }, { texte: 'Bœuf sans curry', qte: 1, pour: ['a'] }, { texte: 'Salade, vinaigre de cidre', qte: 1, pour: ['x'] }] }];
+    const lignes: Profil[] = [{ id: 'a', nb: 1, allergenes: ['Kiwis', 'Curry'], regimes: [] }, { id: 'x', nb: 1, allergenes: [], regimes: ['Sans alcool'] }];
+    const bruts = t.map(n => ({ nom: n.nom, plats: n.plats.map(({ texte, ...p }: Record<string, unknown>) => (texte === undefined ? p : { ...p, text: texte })) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 12, profils: lignes, niveaux: bruts });
+    const app = alertesMenu(t, lignes, appFrs, appFiches, { pax: 12, enfants: 0 });
+    expect(app).toEqual([]);
+    expect(srv.alertesMenu(g.niveaux, g.profils, srvFrs, srvFiches, { pax: 12, enfants: 0 })).toEqual(app);
+    expect(srv.construireFiche(g, [], srvFrs, srvFiches).alertes).toEqual([]);
+    // sans effectif : le bœuf (kiwi au pluriel, curry) reste signalé, des deux côtés
+    expect(srv.alertesMenu(g.niveaux, g.profils, srvFrs, srvFiches)).toEqual(alertesMenu(t, lignes, appFrs, appFiches));
+    expect(alertesMenu(t, lignes, appFrs, appFiches)[0]?.allergenes).toEqual(['Kiwis', 'Curry']);
   });
 
   it('plats servis : seuls les plats avec un nombre dès qu\'un nombre est saisi', () => {
@@ -118,7 +134,7 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     expect(f.niveaux[0]?.total).toBe('11 / 11 pers.');
     expect(f.niveaux[0]?.plats.map(p => p.nom)).toEqual(['BŒUF AXURIA', 'Bœuf sans tempura']);
     expect(f.niveaux[0]?.plats.map(p => p.numero)).toEqual(['9', '2']);
-    expect(f.niveaux[0]?.plats[1]).toMatchObject({ remplace: '1 gluten · végétalien', pour: [] });
+    expect(f.niveaux[0]?.plats[1]).toMatchObject({ servi: '1 gluten · végétalien' });
     expect(f.niveaux[0]?.plats[0]?.risques).toEqual(['Gluten × 1']);
     // 4 personnes concernées (gluten, pomme de terre, curry) : le remplaçant prévu pour 2 ne suffit pas
     expect(f.alertes.find(a => a.plat === 'BŒUF AXURIA')).toMatchObject({ adapte: false, texte: expect.stringContaining('Bœuf sans tempura : pas assez pour 4 pers.') as unknown });
@@ -126,7 +142,7 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     const adapte = srv.construireFiche({ ...g, profils: [profils[0] as Profil] }, [], srvFrs, srvFiches);
     // plat adapté : plus dans l'encadré (il est signalé sur sa ligne : « 1 gluten · végétalien »)
     expect(adapte.alertes.find(a => a.plat === 'BŒUF AXURIA')).toBeUndefined();
-    expect(adapte.niveaux[0]?.plats[1]?.remplace).toBe('1 gluten · végétalien');
+    expect(adapte.niveaux[0]?.plats[1]?.servi).toBe('1 gluten · végétalien');
     expect(f.restrictions).toHaveLength(3);
     expect(f).toMatchObject({ referent: 'Elodie', reglement: 'Empreinte bancaire', boissons: 'Eau', notes: 'RAS' });
     // sans nombres : plats numérotés d'un niveau à l'autre ; sans plats : message

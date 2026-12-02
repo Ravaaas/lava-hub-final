@@ -592,9 +592,6 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .alerte-menu-ok .alerte-menu-titre{color:#6B5C5C}
 .sel-groupe{padding:10px 12px 4px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:#8A8080}
 .fdoc-remplace{font-size:0.8125rem;font-weight:700;color:#221818}
-.fdoc-pour{display:flex;flex-wrap:wrap;align-items:center;gap:0.3rem;margin-top:0.3rem;font-size:0.75rem}
-.fdoc-pour-lib{font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#6B5C5C}
-.fdoc-pour-tag{padding:0.05rem 0.6rem;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1px #B5433C;color:#8F2F29;font-weight:600}
 .fr-allerg-tag.fr-regime-tag{background:#EFEDEC;color:#4a4040}
 .prof-pers{font-size:14px;color:var(--ink2)}
 .prof .niv-tete{align-items:center}
@@ -722,7 +719,6 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-groupe .fdoc-stxt{padding:0.3mm 2.5mm;font-size:8.75pt;line-height:1.25}
   .fdoc-groupe .fr-allerg-sub{margin-top:0.8mm}
   .fdoc-groupe .fdoc-sep{margin:2mm 0 2.5mm}
-  .fdoc-groupe .fdoc-pour{margin-top:0.6mm;font-size:8pt}
   .fdoc-groupe .fdoc-enfant{margin-top:3mm;padding-top:1.2mm;font-size:9pt}
   .fdoc-groupe .fdoc-enfant+.fdoc-ptitle{margin-top:1mm}
   .fdoc-brouillon{margin:2mm 0 0;padding:0.8mm 2.5mm;font-size:7.5pt;border-radius:1.5mm}
