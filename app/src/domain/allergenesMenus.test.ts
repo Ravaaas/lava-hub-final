@@ -84,5 +84,5 @@ describe('fiche allergènes de la carte', () => {
 
 describe('fonction « allergenes-menus » : mêmes règles que l\'app', () => {
   it('même liste d\'allergènes', () => { expect(srv.ALLERGENES).toEqual([...ALLERGENES]); });
-  it('même carte actuelle (statuts Carte, Partages, Lunch)', () => { expect([...STATUTS_FICHE].sort()).toEqual([...STATUTS_CARTE].sort()); });
+  it('même carte actuelle (statuts Carte, Partages, Lunch), plus les plats enfant', () => { expect([...STATUTS_FICHE].sort()).toEqual([...STATUTS_CARTE, 'enfant'].sort()); });
 });

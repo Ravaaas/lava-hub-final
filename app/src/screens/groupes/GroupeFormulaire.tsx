@@ -2,7 +2,7 @@ import { Fragment, useId, useState } from 'react';
 import type { ContactGroupe, Groupe, Niveau, Plat, PlatCompte, Profil } from '../../domain/types';
 import { ALLERGENES, REGIMES } from '../../domain/allergenes';
 import { REGLEMENTS, SALLES, aujourdhui, dateCourte, erreurGroupe, groupesEnConflit, libelleMontant, montantSaisi, profilsAEnregistrer, resumeProfils } from '../../domain/groupes';
-import { allergieSaisie, clePlat, estAllergieLibre, estRemplacant, marquerNombresSaisis, niveauxAEnregistrer, personnesConcernees, propositionsPour, repartirNombres, resteAAdapter, restrictionsServies, sansRemplace, servirA, servisPar, STATUTS_CARTE, niveauxDuGroupe, niveauxDuMenu, platAffiche, totalNiveau } from '../../domain/menus';
+import { allergieSaisie, clePlat, estAllergieLibre, estRemplacant, marquerNombresSaisis, niveauxAEnregistrer, personnesConcernees, propositionsPour, repartirNombres, resteAAdapter, restrictionsServies, effectif, estMenuEnfant, libelleNb, niveauxEnfant, profilsDe, statutsProposes, sansRemplace, servirA, mangeursDe, niveauxDuGroupe, niveauxDuMenu, platAffiche, totalNiveau } from '../../domain/menus';
 import { creerGroupe, enregistrerContact, modifierGroupe } from '../../db/groupes';
 import { useDonnees } from '../../etat/Donnees';
 import { Fenetre } from '../../ui/Fenetre';
@@ -19,14 +19,16 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   const { menus, groupes, fichesRecette, fiches, recharger, journal, setSynchro } = useDonnees();
   const confirmer = useConfirmer();
   const notifier = useNotifier();
-  const id = { nom: useId(), date: useId(), heure: useId(), pax: useId(), menu: useId(), boissons: useId(), notes: useId(), referent: useId(), email: useId(), tel: useId(), montant: useId() };
+  const id = { nom: useId(), date: useId(), heure: useId(), pax: useId(), enfants: useId(), menu: useId(), boissons: useId(), notes: useId(), referent: useId(), email: useId(), tel: useId(), montant: useId() };
   const [nom, setNom] = useState(g?.nom ?? '');
   const [date, setDate] = useState(g?.date ?? aujourdhui());
   const [heure, setHeure] = useState(g?.heure ?? '');
   const [pax, setPax] = useState(g ? String(g.pax) : '');
+  const [enfants, setEnfants] = useState(g?.enfants ? String(g.enfants) : '');
+  const nbEnfants = Math.max(0, Math.floor(Number(enfants) || 0));
   const [salle, setSalle] = useState(g?.salle || SALLES[0]);
   const [menuId, setMenuId] = useState(g?.menu_id ?? '');
-  const [niveaux, setNiveaux] = useState<Niveau[]>(() => (g ? marquerNombresSaisis(niveauxDuGroupe(g, menus), g.pax, g.profils, fichesRecette, fiches) : NIVEAUX_DE_DEPART.map(nom => ({ nom, plats: [] }))));
+  const [niveaux, setNiveaux] = useState<Niveau[]>(() => (g ? marquerNombresSaisis(niveauxDuGroupe(g, menus), g.pax, g.profils, fichesRecette, fiches, g.enfants) : NIVEAUX_DE_DEPART.map(nom => ({ nom, plats: [] }))));
   const [profils, setProfils] = useState<ProfilSaisi[]>(() => (g?.profils ?? []).map(p => ({ ...p, id: p.id ?? crypto.randomUUID(), nb: String(p.nb) })));
   const [notes, setNotes] = useState(g?.notes ?? '');
   const [boissons, setBoissons] = useState(g?.boissons ?? '');
@@ -37,21 +39,27 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   const [telephone, setTelephone] = useState(contact?.telephone ?? '');
   const [occupe, setOccupe] = useState(false);
   // ce qu'on voit et qu'on enregistre : les nombres qui se déduisent des personnes sont remplis tout seuls
-  const personnes: Profil[] = profils.map(p => ({ ...p, nb: Number(p.nb) || 1 }));
-  const repartis = repartirNombres(niveaux, Number(pax) || 0, personnes, fichesRecette, fiches);
+  const personnes: Profil[] = profils.map(p => versProfil(p, Number(p.nb) || 1, nbEnfants > 0));
+  const repartis = repartirNombres(niveaux, Number(pax) || 0, personnes, fichesRecette, fiches, nbEnfants);
+
+  // des enfants annoncés : le menu enfant s'ajoute sous les niveaux des adultes
+  const saisirEnfants = (v: string) => {
+    setEnfants(v);
+    if (Number(v) > 0 && !niveaux.some(n => n.enfant)) setNiveaux([...niveaux, ...niveauxEnfant(menus)]);
+  };
 
   // brouillon : seuls le nom et la date sont exigés, la fiche reste à valider (aussi « Enregistrer » sur un brouillon la valide)
   const enregistrer = async (brouillon = false) => {
     const menu = menus.find(m => m.id === menuId);
     // une ligne par personne (ou personnes identiques) ; lignes sans rien de coché écartées ; nombre vide = 1
-    const lignes = profilsAEnregistrer(profils.map(p => ({ ...p, nb: p.nb.trim() ? Number(p.nb) : 1 })));
+    const lignes = profilsAEnregistrer(profils.map(p => versProfil(p, p.nb.trim() ? Number(p.nb) : 1, nbEnfants > 0)));
     const personnes = { profils: lignes, ...resumeProfils(lignes) };
     const donnees: Omit<Groupe, 'id'> = {
       statut: brouillon ? 'brouillon' : 'confirme',
-      nom: nom.trim(), date, heure, pax: pax.trim() ? Number(pax) : 0, salle,
+      nom: nom.trim(), date, heure, pax: pax.trim() ? Number(pax) : 0, enfants: enfants.trim() ? Number(enfants) : 0, salle,
       menu_id: menu ? menu.id : null, menu_nom: menu ? menu.nom : null,
       // niveaux du groupe (copiés du menu ou composés) ; fiches supprimées et plats libres vides écartés
-      niveaux: niveauxAEnregistrer(repartis, fichesRecette, lignes),
+      niveaux: niveauxAEnregistrer(repartis.filter(n => nbEnfants > 0 || !n.enfant), fichesRecette, lignes),
       ...personnes, notes: notes.trim(), boissons: boissons.trim(), reglement,
       // pas de montant tant que rien n'est reçu
       montant: reglement === 'aucun' ? null : montantSaisi(montant), referent: referent.trim(),
@@ -83,9 +91,10 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   // Choisir un menu recopie ses niveaux et ses plats (quantités à saisir) ; « Sur mesure » garde les niveaux en cours.
   const choisirMenu = async (v: string) => {
     const menu = menus.find(m => m.id === v);
-    if (menu && niveaux.some(n => n.plats.length) && !await confirmer(`Remplacer les niveaux et les plats actuels par ceux du menu « ${menu.nom} » ?`, 'Remplacer')) return;
+    if (menu && niveaux.some(n => !n.enfant && n.plats.length) && !await confirmer(`Remplacer les niveaux et les plats actuels par ceux du menu « ${menu.nom} » ?`, 'Remplacer')) return;
     setMenuId(v);
-    if (menu) setNiveaux(niveauxDuMenu(menu));
+    // le menu enfant du groupe ne change pas avec le menu des adultes
+    if (menu) setNiveaux(l => [...niveauxDuMenu(menu), ...l.filter(n => n.enfant)]);
   };
 
   const liste = (valeurs: readonly string[], actuelle: string) => (actuelle && !valeurs.includes(actuelle) ? [actuelle, ...valeurs] : valeurs);
@@ -104,7 +113,10 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
         <div className="fg2"><label className="fl" htmlFor={id.heure}>Heure d'arrivée des clients</label><input className="fi2" id={id.heure} type="time" value={heure} onChange={e => { setHeure(e.target.value); }} /></div>
       </div>
       <div className="fr">
-        <div className="fg2"><label className="fl" htmlFor={id.pax}>Nombre de personnes *</label><input className="fi2" id={id.pax} type="number" min="1" step="1" value={pax} onChange={e => { setPax(e.target.value); }} /></div>
+        <div className="pax-duo">
+          <div className="fg2"><label className="fl" htmlFor={id.pax}>Nombre de personnes *</label><input className="fi2" id={id.pax} type="number" min="1" step="1" value={pax} onChange={e => { setPax(e.target.value); }} /></div>
+          <div className="fg2"><label className="fl" htmlFor={id.enfants}>Dont enfants</label><input className="fi2" id={id.enfants} type="number" min="0" step="1" placeholder="0" value={enfants} onChange={e => { saisirEnfants(e.target.value); }} /></div>
+        </div>
         <div className="fg2"><span className="fl">Salle</span>
           <Choix libelle="Salle" options={liste(SALLES, salle).map(s => ({ valeur: s, libelle: s }))} valeur={salle} onChange={setSalle} /></div>
       </div>
@@ -118,10 +130,10 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
           <input className="fi2" id={id.tel} type="tel" autoComplete="off" placeholder="ex: 06 12 34 56 78" value={telephone} onChange={e => { setTelephone(e.target.value); }} /></div>
       </div>
       <p className="niv-aide" style={{ marginTop: '-0.25rem' }}>Email et téléphone ne sont visibles que par l'admin et la salle, et rejoignent la liste des contacts des groupes.</p>
-      <Profils profils={profils} onChange={setProfils} />
+      <Profils profils={profils} avecEnfants={nbEnfants > 0} onChange={setProfils} />
       <div className="fg2"><label className="fl" htmlFor={id.menu}>Menu choisi</label>
-          <Selecteur id={id.menu} options={[{ valeur: '', libelle: 'Sur mesure' }, ...menus.map(m => ({ valeur: m.id, libelle: m.nom }))]} valeur={menuId} onChange={v => void choisirMenu(v)} /></div>
-      <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} personnes={personnes} onChange={setNiveaux} />
+          <Selecteur id={id.menu} options={[{ valeur: '', libelle: 'Sur mesure' }, ...menus.filter(m => !estMenuEnfant(m.nom) || m.id === menuId).map(m => ({ valeur: m.id, libelle: m.nom }))]} valeur={menuId} onChange={v => void choisirMenu(v)} /></div>
+      <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} enfants={nbEnfants} personnes={personnes} onChange={setNiveaux} />
       <div className="fg2"><label className="fl" htmlFor={id.boissons}>Boissons précommandées</label>
         <textarea className="fta" id={id.boissons} placeholder="ex: 3 magnums de Chablis, 2 bouteilles de Saint-Joseph, eaux et cafés" value={boissons} onChange={e => { setBoissons(e.target.value); }} /></div>
       <div className="fg2" style={{ marginTop: '1.25rem' }}><span className="fl">Règlement</span>
@@ -134,13 +146,18 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   );
 }
 
-type ProfilSaisi = { id: string; nb: string; allergenes: string[]; regimes: string[] };
+type ProfilSaisi = { id: string; nb: string; allergenes: string[]; regimes: string[]; enfant?: boolean };
+
+/** Ligne saisie → ligne du groupe ; sans enfants dans le groupe, la marque « Enfant » ne compte pas. */
+function versProfil({ id, allergenes, regimes, enfant }: ProfilSaisi, nb: number, avecEnfants: boolean): Profil {
+  return { id, nb, allergenes, regimes, ...(avecEnfants && enfant ? { enfant: true } : {}) };
+}
 
 /**
  * Allergies et régimes : une ligne par personne, ou par personnes qui ont exactement les mêmes
  * (ex. 1 personne Œuf + Moutarde, 1 personne Œuf seul). Une seule ligne ouverte à la fois ; les autres sont résumées.
  */
-function Profils({ profils, onChange }: { profils: ProfilSaisi[]; onChange: (p: ProfilSaisi[]) => void }) {
+function Profils({ profils, avecEnfants, onChange }: { profils: ProfilSaisi[]; avecEnfants: boolean; onChange: (p: ProfilSaisi[]) => void }) {
   const [ouvert, setOuvert] = useState<number | null>(null);
   const [autre, setAutre] = useState('');
   const ouvrir = (i: number | null) => { setOuvert(i); setAutre(''); };
@@ -164,6 +181,8 @@ function Profils({ profils, onChange }: { profils: ProfilSaisi[]; onChange: (p: 
               <input className="fi2 niv-qte" type="number" min="1" step="1" placeholder="1" aria-label={`Nombre de personnes — ligne ${i + 1}`} value={p.nb}
                 onChange={e => { modifier(i, x => ({ ...x, nb: e.target.value })); }} />
               <span className="prof-pers">pers.</span>
+              {avecEnfants && <button type="button" className={`prof-enfant${p.enfant ? ' actif' : ''}`} aria-pressed={!!p.enfant} aria-label={`Enfant — ligne ${i + 1}`}
+                onClick={() => { modifier(i, x => ({ ...x, enfant: !x.enfant })); }}>{p.enfant && <Icone nom="check" taille={12} />}Enfant</button>}
               <button type="button" className="prof-resume" aria-expanded={ouvert === i} onClick={() => { ouvrir(ouvert === i ? null : i); }}>
                 {coches.length ? coches.join(' · ') : 'Choisir les allergies et régimes'}<Icone nom={ouvert === i ? 'chevron-up' : 'chevron-down'} taille={16} />
               </button>
@@ -196,16 +215,24 @@ const NIVEAUX_DE_DEPART = ['Entrée', 'Plat', 'Dessert'];
  * Niveaux du menu du groupe (Entrée, Plat, Dessert… autant que nécessaire) et, pour chaque plat, le nombre commandé à l'avance.
  * Sous chaque plat qui contredit une allergie ou un régime : une ligne par personne à servir autrement, puis le plat qui la remplace.
  * `affiches` = les mêmes niveaux avec les nombres calculés ; les modifications s'écrivent dans `niveaux` (mêmes positions).
+ * Avec des enfants, leurs niveaux (menu enfant) suivent ceux des adultes ; chaque public a ses nombres et ses allergies.
  */
-function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niveau[]; affiches: Niveau[]; pax: number; personnes: Profil[]; onChange: (n: Niveau[]) => void }) {
+function Niveaux({ niveaux, affiches, pax, enfants, personnes, onChange }: { niveaux: Niveau[]; affiches: Niveau[]; pax: number; enfants: number; personnes: Profil[]; onChange: (n: Niveau[]) => void }) {
   const { fichesRecette, fiches } = useDonnees();
   const [choix, setChoix] = useState<Record<number, string>>({});
   const [libres, setLibres] = useState<Record<number, string>>({});
   const [lien, setLien] = useState<string | null>(null);   // ligne « à la place de » ouverte : « niveau-plat »
   const [pour, setPour] = useState<string | null>(null);   // ligne « pour qui » ouverte : « niveau-plat »
   // lignes de personnes que l'on peut servir avec un plat (celles où quelque chose est coché)
-  const avecRestriction = personnes.filter(p => p.allergenes.length + p.regimes.length > 0)
-    .map(p => ({ id: p.id ?? '', libelle: `${p.nb} pers. — ${[...p.allergenes, ...p.regimes].join(' · ')}` }));
+  const choixPersonnes = (n: Niveau) => profilsDe(personnes, n.enfant).filter(p => p.allergenes.length + p.regimes.length > 0)
+    .map(p => ({ id: p.id ?? '', libelle: `${libelleNb(p)} — ${[...p.allergenes, ...p.regimes].join(' · ')}` }));
+  // sans enfants, les niveaux enfant restent en mémoire (le nombre peut être retapé) mais ne sont ni montrés ni enregistrés
+  const visibles = affiches.map((n, i) => ({ n, i })).filter(x => enfants > 0 || !x.n.enfant);
+  const premierEnfant = niveaux.findIndex(n => n.enfant);
+  const ajouterNiveau = (enfant: boolean) => {
+    const a = !enfant && premierEnfant >= 0 ? premierEnfant : niveaux.length;
+    onChange([...niveaux.slice(0, a), { nom: '', plats: [], ...(enfant ? { enfant } : {}) }, ...niveaux.slice(a)]);
+  };
   const recettes = fichesRecette.filter(f => f.statut !== 'archive').sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
   const modifier = (i: number, f: (n: Niveau) => Niveau) => { onChange(niveaux.map((n, k) => (k === i ? f(n) : n))); };
   const modifierPlat = (i: number, j: number, f: (p: PlatCompte) => PlatCompte) => { modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => (k === j ? f(q) : q)) })); };
@@ -225,7 +252,7 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
     const vues = new Set([cible, ...sugg.map(o => o.valeur)]);
     const autres = n.plats.filter(p => !vues.has(clePlat(p))).map(p => ({ valeur: clePlat(p), libelle: nomDe(p), groupe: 'Dans ce niveau' }));
     for (const o of autres) vues.add(o.valeur);
-    const carte = fichesRecette.filter(f => STATUTS_CARTE.includes(f.statut) && !vues.has(f.id))
+    const carte = fichesRecette.filter(f => statutsProposes(n).includes(f.statut) && !vues.has(f.id))
       .sort((x, y) => x.nom.localeCompare(y.nom, 'fr')).map(f => ({ valeur: f.id, libelle: f.nom, groupe: 'Carte' }));
     return [...sugg, ...autres.filter((o, k) => autres.findIndex(x => x.valeur === o.valeur) === k), ...carte];
   };
@@ -254,9 +281,9 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
     });
   };
 
-  const attentes = affiches.map(n => n.plats.map(b => resteAAdapter(n, b, personnes, fichesRecette, fiches)));
+  const attentes = affiches.map(n => n.plats.map(b => (enfants > 0 || !n.enfant ? resteAAdapter(n, b, profilsDe(personnes, n.enfant), fichesRecette, fiches) : [])));
   const aChoisir = attentes.flat().reduce((t, l) => t + l.length, 0);
-  const concernes = affiches.some(n => n.plats.some(b => !estRemplacant(n, b) && personnesConcernees(b, personnes, fichesRecette, fiches).length > 0));
+  const concernes = visibles.some(({ n }) => n.plats.some(b => !estRemplacant(n, b) && personnesConcernees(b, profilsDe(personnes, n.enfant), fichesRecette, fiches).length > 0));
 
   const champNombre = (i: number, j: number, p: PlatCompte, libelle: string) => (
     <input className={`fi2 niv-qte${p.qte !== null && !niveaux[i]?.plats[j]?.saisi ? ' niv-auto' : ''}`} type="number" min="1" step="1" placeholder="—" aria-label={`Nombre — ${libelle}`} value={p.qte ?? ''}
@@ -264,7 +291,7 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
       // champ laissé vide : le nombre redevient automatique
       onBlur={e => { if (!e.target.value.trim()) modifierPlat(i, j, q => (q.saisi ? { ...q, saisi: false } : q)); }} />
   );
-  const boutonPour = (i: number, j: number, p: PlatCompte, libelle: string, ouvert: boolean) => avecRestriction.length > 0 && (
+  const boutonPour = (i: number, j: number, p: PlatCompte, libelle: string, ouvert: boolean) => niveaux[i] && choixPersonnes(niveaux[i]).length > 0 && (
     <button type="button" className={`btn-rm${p.pour?.length || ouvert ? ' actif' : ''}`} aria-label={`Pour qui — ${libelle}`} aria-expanded={ouvert}
       onClick={() => { setPour(ouvert ? null : `${i}-${j}`); }}><Icone nom="users" taille={18} /></button>
   );
@@ -279,7 +306,7 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
     return (
       <div className="niv-remplace niv-pour">
         <span>pour</span>
-        <div className="allerg-picker">{avecRestriction.map(x => {
+        <div className="allerg-picker">{(niveaux[i] ? choixPersonnes(niveaux[i]) : []).map(x => {
           const coche = p.pour?.includes(x.id) ?? false;
           return (
             <div key={x.id} className={`allerg-chip${coche ? ' active' : ''}`} tabIndex={0} role="checkbox" aria-checked={coche}
@@ -299,9 +326,14 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
         {concernes && <span className={`niv-etat${aChoisir ? '' : ' niv-etat-ok'}`} role="status">
           <Icone nom={aChoisir ? 'alert' : 'check'} taille={14} />{aChoisir ? (aChoisir > 1 ? `${aChoisir} plats adaptés à choisir` : '1 plat adapté à choisir') : 'Tout est adapté'}</span>}</div>
       <p className="niv-aide">Un temps à un seul plat se compte tout seul ; un nombre tapé à la main est gardé. Les plats à adapter se choisissent juste sous le plat concerné.</p>
-      {affiches.map((n, i) => {
-        const { total, ecart } = totalNiveau(n, pax);
-        const nom = n.nom || `niveau ${i + 1}`;
+      {visibles.map(({ n, i }) => {
+        const convives = effectif(n, pax, enfants);
+        const { total, ecart } = totalNiveau(n, convives);
+        const public_ = profilsDe(personnes, n.enfant);
+        const avecRestriction = choixPersonnes(n);
+        // un plat servi aux adultes et aux enfants : les champs du menu enfant le précisent
+        const aria = (t: string) => (n.enfant ? `${t} (enfant)` : t);
+        const nom = aria(n.nom || `niveau ${i + 1}`);
         // les plats servis tels quels, dans l'ordre ; chacun suivi de ses plats adaptés
         const bases = n.plats.map((p, j) => ({ p, j })).filter(x => !estRemplacant(n, x.p));
         const deplacer = (rang: number, d: number) => {
@@ -310,12 +342,18 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
           modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => x.plats[k === a ? b : k === b ? a : k] ?? q) }));
         };
         return (
-          <div key={i} className="niv">
+          <Fragment key={i}>
+          {i === premierEnfant && <>
+            <button type="button" className="btn-ar niv-ajouter" onClick={() => { ajouterNiveau(false); }}><Icone nom="plus" />Ajouter un niveau</button>
+            <div className="fsect niv-section">Menu enfant<span className="niv-enfants">{enfants} {enfants > 1 ? 'enfants' : 'enfant'}</span></div>
+            <p className="niv-aide">Compté sur les enfants. Avec deux desserts au choix, tape le nombre de l'un : l'autre se complète.</p>
+          </>}
+          <div className="niv">
             <div className="niv-tete">
               <input className="fi2" style={{ flex: 1 }} placeholder="Nom du niveau (ex: Entrée)" aria-label="Nom du niveau" value={n.nom}
                 onChange={e => { modifier(i, x => ({ ...x, nom: e.target.value })); }} />
-              <button type="button" className="btn-rm" aria-label="Monter ce niveau" disabled={i === 0} onClick={() => { onChange(echanger(niveaux, i, -1)); }}>↑</button>
-              <button type="button" className="btn-rm" aria-label="Descendre ce niveau" disabled={i === niveaux.length - 1} onClick={() => { onChange(echanger(niveaux, i, 1)); }}>↓</button>
+              <button type="button" className="btn-rm" aria-label="Monter ce niveau" disabled={i === 0 || !!niveaux[i - 1]?.enfant !== !!n.enfant} onClick={() => { onChange(echanger(niveaux, i, -1)); }}>↑</button>
+              <button type="button" className="btn-rm" aria-label="Descendre ce niveau" disabled={i === niveaux.length - 1 || !!niveaux[i + 1]?.enfant !== !!n.enfant} onClick={() => { onChange(echanger(niveaux, i, 1)); }}>↓</button>
               <button type="button" className="btn-rm" aria-label="Retirer ce niveau" onClick={() => { onChange(niveaux.filter((_, k) => k !== i)); }}><Icone nom="x" /></button>
             </div>
             {n.plats.length === 0 && <div className="ci-label" style={{ color: 'var(--gt)', marginBottom: '0.4rem' }}>Aucun plat pour le moment.</div>}
@@ -329,36 +367,36 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
               return (
                 <div key={j} className="niv-bloc">
                   <div className="ci niv-plat">
-                    {champNombre(i, j, p, libelle)}
+                    {champNombre(i, j, p, aria(libelle))}
                     <span className="ci-label">{libelle}</span>
                     <button type="button" className="btn-rm" aria-label="Monter" disabled={rang === 0} onClick={() => { deplacer(rang, -1); }}>↑</button>
                     <button type="button" className="btn-rm" aria-label="Descendre" disabled={rang === bases.length - 1} onClick={() => { deplacer(rang, 1); }}>↓</button>
-                    {autres.length > 0 && adaptes.length === 0 && <button type="button" className={`btn-rm${voirLien ? ' actif' : ''}`} aria-label={`Remplace un plat — ${libelle}`} aria-expanded={voirLien}
+                    {autres.length > 0 && adaptes.length === 0 && <button type="button" className={`btn-rm${voirLien ? ' actif' : ''}`} aria-label={`Remplace un plat — ${aria(libelle)}`} aria-expanded={voirLien}
                       onClick={() => { if (p.remplace !== undefined) modifierPlat(i, j, sansRemplace); setLien(voirLien ? null : `${i}-${j}`); }}>⇄</button>}
-                    {boutonPour(i, j, p, libelle, voirPour)}
+                    {boutonPour(i, j, p, aria(libelle), voirPour)}
                     <button type="button" className="btn-rm" aria-label="Retirer ce plat" onClick={() => { retirer(i, j); }}><Icone nom="x" /></button>
                   </div>
                   {voirPour && choixPour(i, j, p)}
                   {voirLien && <div className="niv-remplace">
                     <span>à la place de</span>
-                    <Selecteur style={{ flex: 1 }} libelle={`Remplace — ${libelle}`} vide="Choisir le plat remplacé" options={autres} valeur={p.remplace ?? ''}
+                    <Selecteur style={{ flex: 1 }} libelle={`Remplace — ${aria(libelle)}`} vide="Choisir le plat remplacé" options={autres} valeur={p.remplace ?? ''}
                       onChange={v => { modifierPlat(i, j, q => (v ? { ...q, remplace: v } : sansRemplace(q))); setLien(null); }} />
                   </div>}
                   {adaptes.map(({ q, k }) => {
                     const nomAdapte = nomDe(q);
-                    const qui = restrictionsServies(p, servisPar(q, personnes), fichesRecette, fiches);
-                    const liste = options(n, i, p, servisPar(q, personnes));
+                    const qui = restrictionsServies(p, mangeursDe(n, q, public_, fichesRecette, fiches), fichesRecette, fiches);
+                    const liste = options(n, i, p, mangeursDe(n, q, public_, fichesRecette, fiches));
                     const voir = avecRestriction.length > 0 && pour === `${i}-${k}`;
                     return (
                       <Fragment key={k}>
                         <div className="niv-adapte niv-adapte-fait">
-                          {champNombre(i, k, q, nomAdapte)}
+                          {champNombre(i, k, q, aria(nomAdapte))}
                           <div className="niv-adapte-corps">
-                            <Selecteur className="niv-adapte-plat" libelle={`Plat adapté — ${nomAdapte}`} valeur={clePlat(q)} onChange={v => { changer(i, k, v); }}
+                            <Selecteur className="niv-adapte-plat" libelle={`Plat adapté — ${aria(nomAdapte)}`} valeur={clePlat(q)} onChange={v => { changer(i, k, v); }}
                               options={liste.some(o => o.valeur === clePlat(q)) ? liste : [{ valeur: clePlat(q), libelle: nomAdapte }, ...liste]} />
                             <span className="niv-adapte-qui">{qui || `à la place de ${libelle}`}</span>
                           </div>
-                          {boutonPour(i, k, q, nomAdapte, voir)}
+                          {boutonPour(i, k, q, aria(nomAdapte), voir)}
                           <button type="button" className="btn-rm" aria-label="Retirer ce plat" onClick={() => { retirer(i, k); }}><Icone nom="x" /></button>
                         </div>
                         {voir && choixPour(i, k, q)}
@@ -370,8 +408,8 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
                     return (
                       <div key={t.id} className="niv-adapte niv-adapte-attente">
                         <span className="niv-adapte-qui">{qui}</span>
-                        <Selecteur className="niv-adapte-choix" libelle={`Adapté avec — ${libelle}${enAttente.length > 1 ? ` (${qui})` : ''}`} vide="Choisir le plat" valeur=""
-                          options={options(n, i, p, [t])} onChange={v => { const plat = platDe(n, v); if (plat && t.id) modifier(i, x => servirA(x, clePlat(p), [t.id ?? ''], plat)); }} />
+                        <Selecteur className="niv-adapte-choix" libelle={`Adapté avec — ${aria(libelle)}${enAttente.length > 1 ? ` (${qui})` : ''}`} vide="Choisir le plat" valeur=""
+                          options={options(n, i, p, [t]).filter(o => !adaptes.some(x => clePlat(x.q) === o.valeur && (!x.q.pour?.length || x.q.pour.includes(t.id ?? ''))))} onChange={v => { const plat = platDe(n, v); if (plat && t.id) modifier(i, x => servirA(x, clePlat(p), [t.id ?? ''], plat)); }} />
                       </div>
                     );
                   })}
@@ -379,7 +417,7 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
               );
             })}
             {total > 0 && <div className={`niv-total${ecart ? ' niv-ecart' : ''}`} role="note">
-              Total : {total}{pax > 0 ? ` / ${pax}` : ''} pers.{ecart < 0 ? ` — il manque ${-ecart}` : ecart > 0 ? ` — ${ecart} de trop` : ''}</div>}
+              Total : {total}{convives > 0 ? ` / ${convives}` : ''} {n.enfant ? 'enfants' : 'pers.'}{ecart < 0 ? ` — il manque ${-ecart}` : ecart > 0 ? ` — ${ecart} de trop` : ''}</div>}
             <div className="niv-ajout">
               <Selecteur style={{ flex: 1 }} libelle={`Fiche recette à ajouter (${nom})`} vide={recettes.length ? undefined : 'Aucune fiche recette'}
                 options={recettes.map(f => ({ valeur: f.id, libelle: f.nom }))} valeur={choix[i] || recettes[0]?.id || ''} onChange={v => { setChoix(c => ({ ...c, [i]: v })); }} />
@@ -391,9 +429,10 @@ function Niveaux({ niveaux, affiches, pax, personnes, onChange }: { niveaux: Niv
               <button type="button" className="btn btn-o btn-sm" onClick={() => { ajouterLibre(i); }}><Icone nom="plus" />Libre</button>
             </div>
           </div>
+          </Fragment>
         );
       })}
-      <button type="button" className="btn-ar" style={{ marginBottom: '1rem' }} onClick={() => { onChange([...niveaux, { nom: '', plats: [] }]); }}><Icone nom="plus" />Ajouter un niveau</button>
+      <button type="button" className="btn-ar" style={{ marginBottom: '1rem' }} onClick={() => { ajouterNiveau(enfants > 0 && premierEnfant >= 0); }}><Icone nom="plus" />{enfants > 0 && premierEnfant >= 0 ? 'Ajouter un niveau enfant' : 'Ajouter un niveau'}</button>
     </>
   );
 }

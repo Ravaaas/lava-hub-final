@@ -17,7 +17,7 @@ function lirePlatCompte(v: unknown): PlatCompte | null {
   if (ids.length) lu.pour = ids;
   return lu;
 }
-const lireNiveau = (v: unknown): Niveau => ({ nom: texte(objet(v).nom), plats: tableau(objet(v).plats).map(lirePlatCompte).filter(p => p !== null) });
+const lireNiveau = (v: unknown): Niveau => ({ nom: texte(objet(v).nom), plats: tableau(objet(v).plats).map(lirePlatCompte).filter(p => p !== null), ...(objet(v).enfant === true ? { enfant: true } : {}) });
 
 /** Niveaux enregistrés ; à défaut, les anciens plats sur mesure en un seul niveau sans nom. */
 function lireNiveaux(niveaux: unknown, platsSurMesure: unknown): Niveau[] {
@@ -33,6 +33,7 @@ function lireProfil(v: unknown): Profil | null {
   const nb = typeof o.nb === 'number' && Number.isInteger(o.nb) && o.nb > 0 ? o.nb : 1;
   const p: Profil = { nb, allergenes: textes(o.allergenes), regimes: textes(o.regimes) };
   if (texte(o.id)) p.id = texte(o.id);
+  if (o.enfant === true) p.enfant = true;
   return p.allergenes.length || p.regimes.length ? p : null;
 }
 
@@ -53,6 +54,7 @@ export async function chargerGroupes(): Promise<Groupe[]> {
     date: l.date,
     heure: l.heure ?? '',
     pax: l.pax,
+    enfants: typeof l.enfants === 'number' && l.enfants > 0 ? l.enfants : 0,
     salle: l.salle ?? '',
     menu_id: l.menu_id,
     menu_nom: l.menu_nom,
@@ -73,8 +75,8 @@ const versPlat = (p: PlatCompte) => ({ ...('frId' in p ? { frId: p.frId } : { te
 // plats_sur_mesure (liste plate, sans quantités) reste écrit pour un groupe sans menu choisi : lisible par les versions d'avant.
 const versLigne = ({ effectifs, niveaux, profils, ...g }: Omit<Groupe, 'id'>) => ({
   ...g,
-  profils: profils.map(p => ({ ...(p.id ? { id: p.id } : {}), nb: p.nb, allergenes: p.allergenes, regimes: p.regimes })),
-  niveaux: niveaux.map(n => ({ nom: n.nom, plats: n.plats.map(versPlat) })),
+  profils: profils.map(p => ({ ...(p.id ? { id: p.id } : {}), nb: p.nb, allergenes: p.allergenes, regimes: p.regimes, ...(p.enfant ? { enfant: true } : {}) })),
+  niveaux: niveaux.map(n => ({ nom: n.nom, plats: n.plats.map(versPlat), ...(n.enfant ? { enfant: true } : {}) })),
   plats_sur_mesure: g.menu_id ? [] : niveaux.flatMap(n => n.plats).map(p => ('frId' in p ? { frId: p.frId } : { text: p.texte })),
   allergenes: joindre(avecEffectifs(g.allergenes, effectifs)), regimes: joindre(avecEffectifs(g.regimes, effectifs)),
 });

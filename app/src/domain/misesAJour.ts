@@ -2,6 +2,16 @@
 // Chaque ajout visible par l'équipe reçoit une entrée ici.
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
+    date: "2026-12-02",
+    titre: "Fiche groupe : des plats adaptés différents pour une même ligne",
+    desc: "Quand plusieurs personnes ont la même restriction mais ne prennent pas le même plat (7 sans viande : 2 risottos et 5 truites), choisir le premier plat, taper son nombre, puis choisir le plat des personnes restantes juste en dessous. La fiche et l'email du lundi indiquent le nombre pour chaque plat.",
+  },
+  {
+    date: "2026-11-29",
+    titre: "Menu enfant dans les fiches groupe",
+    desc: "Dans un groupe, « Dont enfants » ajoute le menu enfant sous les niveaux des adultes. Les nombres des adultes sont comptés sans les enfants ; avec deux desserts au choix, il suffit de taper le nombre de l'un. Chaque ligne d'allergie peut être marquée « Enfant » : le plat à adapter est alors proposé dans le menu enfant. La fiche, l'impression et l'email du lundi montrent le menu enfant à part. Nouveau statut de fiche recette « Enfant » : le plat n'est pas proposé aux adultes et figure dans la section « Enfants » de la fiche allergènes.",
+  },
+  {
     date: "2026-11-29",
     titre: "Ratio : suppléments et plats hors formule des menus",
     desc: "Dans l'onglet Ratio, le bouton « Modifier » d'un menu permet maintenant de saisir, pour chaque plat, le supplément payé par le client (par exemple +5 € sur le veau au midi) et le prix d'un plat vendu hors formule (le fromage à 14 €). Un supplément agrandit le budget du plat de ce qu'il rapporte au coefficient 4,5, perte comprise (5 € ajoutent 0,96 €), et le menu entier compte chaque plat supplément déduit. Pour un plat qui dépasse le budget de son temps, l'onglet affiche le supplément conseillé, arrondi au demi-euro supérieur. Un plat hors formule n'entre pas dans le budget du menu : il est vérifié comme un plat de la carte (prix ÷ coût, coefficient 4,5). Un plat écrit en texte libre dans un menu, comme le fromage, peut être relié à sa recette Yokitup dans la même fenêtre."

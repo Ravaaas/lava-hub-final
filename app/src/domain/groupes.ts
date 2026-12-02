@@ -78,11 +78,17 @@ export function dateLongue(d: string): string {
 
 export const PAX_MAX = 500;
 
+/** « 12 personnes dont 3 enfants » ; vide tant que le nombre de personnes n'est pas connu. */
+export function libellePax(pax: number, enfants: number): string {
+  const nb = (n: number, mot: string) => `${n} ${n > 1 ? `${mot}s` : mot}`;
+  return pax > 0 ? `${nb(pax, 'personne')}${enfants > 0 ? ` dont ${nb(enfants, 'enfant')}` : ''}` : '';
+}
+
 /**
  * Contrôle de la saisie ; null si tout est bon.
  * Brouillon : seuls le nom et la date sont obligatoires ; sans nombre de personnes (0), rien n'est comparé au nombre de personnes.
  */
-export function erreurGroupe(g: { nom: string; date: string; pax: number; effectifs?: Record<string, number>; profils?: readonly Profil[]; niveaux?: readonly Niveau[]; montant?: number | null; email?: string }, brouillon = false): string | null {
+export function erreurGroupe(g: { nom: string; date: string; pax: number; enfants?: number; effectifs?: Record<string, number>; profils?: readonly Profil[]; niveaux?: readonly Niveau[]; montant?: number | null; email?: string }, brouillon = false): string | null {
   if (brouillon ? !g.nom.trim() || !g.date : !g.nom.trim() || !g.date || !(g.pax > 0)) return brouillon ? 'Nom et date obligatoires' : 'Nom, date et nombre de personnes obligatoires';
   const sansNombre = brouillon && g.pax === 0;
   if (!sansNombre && (!Number.isInteger(g.pax) || g.pax > PAX_MAX) || g.pax < 0) return `Nombre de personnes : un entier entre 1 et ${PAX_MAX}`;
@@ -90,12 +96,26 @@ export function erreurGroupe(g: { nom: string; date: string; pax: number; effect
   const bornes = sansNombre ? "un nombre entier d'au moins 1" : `un entier entre 1 et ${g.pax}`;
   const profils = g.profils ?? [];
   if (profils.some(p => !Number.isInteger(p.nb) || p.nb < 1)) return 'Allergies et régimes : un nombre entier de personnes sur chaque ligne';
-  const declares = profils.reduce((t, p) => t + p.nb, 0);
+  const enfants = g.enfants ?? 0;
+  if (!Number.isInteger(enfants) || enfants < 0 || enfants > (sansNombre ? PAX_MAX : g.pax)) return `Nombre d'enfants : un entier entre 0 et ${sansNombre ? PAX_MAX : g.pax}`;
+  const somme = (l: readonly Profil[]) => l.reduce((t, p) => t + p.nb, 0);
+  const declares = somme(profils);
   if (declares > max) return `Allergies et régimes : ${declares} personnes déclarées pour ${g.pax}`;
+  // avec des enfants, chaque public a son propre plafond
+  const maxEnfants = sansNombre && !enfants ? Infinity : enfants;
+  const maxAdultes = sansNombre ? Infinity : g.pax - enfants;
+  const declaresEnfants = somme(profils.filter(p => p.enfant)), declaresAdultes = declares - declaresEnfants;
+  if (declaresEnfants > maxEnfants) return `Allergies et régimes : ${declaresEnfants} enfants déclarés pour ${enfants}`;
+  if (declaresAdultes > maxAdultes) return `Allergies et régimes : ${declaresAdultes} adultes déclarés pour ${g.pax - enfants}`;
   if (Object.values(g.effectifs ?? {}).some(n => !Number.isInteger(n) || n < 1 || n > max)) return `Allergies et régimes : ${bornes}`;
   // nombre de chaque plat : facultatif ; s'il est donné, entier, au moins 1 et pas plus que le groupe
-  const qtes = (g.niveaux ?? []).flatMap(n => n.plats).map(p => p.qte).filter(q => q !== null);
-  if (qtes.some(q => !Number.isInteger(q) || q < 1 || q > max)) return `Nombre de plats : ${bornes}`;
+  for (const n of g.niveaux ?? []) {
+    const plafond = n.enfant ? maxEnfants : maxAdultes;
+    if (n.plats.some(p => p.qte !== null && (!Number.isInteger(p.qte) || p.qte < 1 || p.qte > plafond))) {
+      if (!enfants) return `Nombre de plats : ${bornes}`;
+      return `Nombre de plats ${n.enfant ? 'enfant' : 'adultes'} : un entier entre 1 et ${plafond}`;
+    }
+  }
   if (g.montant != null && !(Number.isFinite(g.montant) && g.montant >= 0 && g.montant <= MONTANT_MAX)) return 'Montant : un nombre en euros, par exemple 300 ou 1250,50';
   if (g.email && !emailValide(g.email)) return 'Email du référent : adresse invalide (ex: nom@exemple.fr)';
   return null;

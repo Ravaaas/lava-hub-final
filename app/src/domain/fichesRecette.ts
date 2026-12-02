@@ -5,6 +5,7 @@ export const STATUTS: readonly { valeur: StatutFR; libelle: string; adminSeuleme
   { valeur: 'carte', libelle: 'Carte du soir' },
   { valeur: 'partages', libelle: 'Partages' },
   { valeur: 'lunch', libelle: 'Lunch' },
+  { valeur: 'enfant', libelle: 'Enfant' },
   { valeur: 'bestof', libelle: 'Best of', adminSeulement: true },
   { valeur: 'archive', libelle: 'Archive', adminSeulement: true },
 ];

@@ -4,7 +4,7 @@ import { identifiantPour, profilsClasses, verifierMotDePasse, postesProposes, et
 import { diffFiche, lireConditionnement, quantiteAffichee, quantitePour } from './fiches';
 import { aPortionMenu, allergenesDesElements, diffFicheRecette, elementsResolus, grammageDe } from './fichesRecette';
 import { lignesJournal, libelleJour } from './journal';
-import { alertesGroupe, alertesMenu, allergieSaisie, estAllergieLibre, libelleProfil, marquerNombresSaisis, repartirNombres, resteAAdapter, servirA, personnesDuPlat, platsCommandes, resumeAlertes, niveauxAEnregistrer, niveauxDuGroupe, niveauxDuMenu, platsDuMenu, servicesAffiches, servicesAEnregistrer, totalNiveau } from './menus';
+import { alertesGroupe, alertesMenu, mangeursDe, restrictionsServies, estMenuEnfant, niveauxEnfant, propositionsPour, allergieSaisie, estAllergieLibre, libelleProfil, marquerNombresSaisis, repartirNombres, resteAAdapter, servirA, personnesDuPlat, platsCommandes, resumeAlertes, niveauxAEnregistrer, niveauxDuGroupe, niveauxDuMenu, platsDuMenu, servicesAffiches, servicesAEnregistrer, totalNiveau } from './menus';
 import { deplacer, zoneCadree, dejaCadree, CADRAGE_CENTRE } from './photo';
 import { contactsUniques, csvContacts, erreurGroupe, profilsAEnregistrer, profilsDepuisAnciens, resumeProfils, euros, groupesEnConflit, groupesFiltres, libelleMontant, libelleReglement, lireMontant, lireReglement, montantSaisi } from './groupes';
 import { normNom } from './texte';
@@ -587,5 +587,89 @@ describe('yokitup', () => {
     expect(noms('nom')).toEqual(['AGNEAU', 'ANCIENNE', 'BŒUF', 'CASSOLETTE', 'DAURADE', 'TARTE']);
     expect(liste[0]?.nom).toBe('TARTE');   // la liste d'origine n'est pas modifiée
     expect(compteRelies(liste)).toEqual({ ecarts: 3, identiques: 2 });
+  });
+});
+
+describe('menu enfant', () => {
+  const frs = [{ id: 'v', nom: 'VOLAILLE ENFANT', statut: 'enfant', allergenes: ['Céleri'], elements: [] },
+    { id: 'c', nom: 'CHEESECAKE', statut: 'carte', allergenes: ['Gluten'], elements: [] },
+    { id: 'r', nom: 'RIZ AU LAIT', statut: 'carte', allergenes: ['Lactose'], elements: [] }] as unknown as FicheRecette[];
+  const kids: Niveau[] = [{ nom: 'Plat', enfant: true, plats: [{ frId: 'v', qte: null }] }, { nom: 'Dessert', enfant: true, plats: [{ frId: 'c', qte: null }, { frId: 'r', qte: null }] }];
+  const adultes: Niveau = { nom: 'Plat', plats: [{ texte: 'Bœuf', qte: null }] };
+  const nombres = (l: Niveau[]) => l.map(n => n.plats.map(p => p.qte));
+
+  it('reconnaît le menu enfant et reprend ses temps', () => {
+    expect(['Enfant', 'Menu enfant', 'ENFANTS'].map(estMenuEnfant)).toEqual([true, true, true]);
+    expect(estMenuEnfant('Lunch')).toBe(false);
+    expect(niveauxEnfant([]).map(n => [n.nom, n.enfant])).toEqual([['Plat', true], ['Dessert', true]]);
+    expect(niveauxEnfant([{ id: 'm', nom: 'Menu enfant', services: [{ nom: 'Plat', plats: [{ frId: 'v' }] }] }])).toEqual([{ nom: 'Plat', enfant: true, plats: [{ frId: 'v', qte: null }] }]);
+  });
+
+  it('adultes et enfants se comptent à part ; le second dessert prend les enfants restants', () => {
+    expect(nombres(repartirNombres([adultes, ...kids], 12, [], frs, [], 3))).toEqual([[9], [3], [null, null]]);
+    const tape: Niveau = { ...kids[1] as Niveau, plats: [{ frId: 'c', qte: 2, saisi: true }, { frId: 'r', qte: null }] };
+    expect(nombres(repartirNombres([tape], 12, [], frs, [], 3))).toEqual([[2, 1]]);
+    // un enfant allergique au lactose, servi d'un autre plat : il ne compte pas dans le riz au lait
+    const allergie: Profil[] = [{ id: 'e', nb: 1, allergenes: ['Lactose'], regimes: [], enfant: true }];
+    expect(nombres(repartirNombres([tape], 12, allergie, frs, [], 3))).toEqual([[2, null]]);
+    // tout le monde prend le premier : rien sur le second
+    expect(nombres(repartirNombres([{ ...tape, plats: [{ frId: 'c', qte: 3, saisi: true }, { frId: 'r', qte: null }] }], 12, [], frs, [], 3))).toEqual([[3, null]]);
+  });
+
+  it('une allergie d\'adulte ne retire rien au menu enfant', () => {
+    const adulte: Profil[] = [{ id: 'a', nb: 2, allergenes: ['Céleri'], regimes: [] }];
+    expect(nombres(repartirNombres(kids.slice(0, 1), 12, adulte, frs, [], 3))).toEqual([[3]]);
+  });
+
+  it('groupe rouvert : le dessert complété redevient automatique', () => {
+    const enregistre: Niveau[] = [{ nom: 'Dessert', enfant: true, plats: [{ frId: 'c', qte: 2 }, { frId: 'r', qte: 1 }] }];
+    expect(marquerNombresSaisis(enregistre, 12, [], frs, [], 3)[0]?.plats.map(p => !!p.saisi)).toEqual([true, false]);
+  });
+
+  it('le plat enfant n\'est proposé qu\'au menu enfant', () => {
+    const gluten: Profil[] = [{ id: 'a', nb: 1, allergenes: ['Gluten'], regimes: [] }];
+    const pour = (enfant: boolean) => propositionsPour([{ nom: 'Dessert', enfant, plats: [{ frId: 'c', qte: null }] }], 0, { frId: 'c', qte: null }, gluten, frs, []).map(p => p.nom);
+    expect(pour(false)).toEqual(['RIZ AU LAIT']);
+    expect(pour(true)).toEqual(['RIZ AU LAIT', 'VOLAILLE ENFANT']);
+  });
+
+  it('contrôle de saisie : enfants, allergies et nombres de plats par public', () => {
+    const base = { nom: 'X', date: '2026-12-01', pax: 12, enfants: 3 };
+    expect(erreurGroupe(base)).toBeNull();
+    expect(erreurGroupe({ ...base, enfants: 13 })).toBe('Nombre d\'enfants : un entier entre 0 et 12');
+    expect(erreurGroupe({ ...base, profils: [{ nb: 4, allergenes: ['Gluten'], regimes: [], enfant: true }] })).toBe('Allergies et régimes : 4 enfants déclarés pour 3');
+    expect(erreurGroupe({ ...base, profils: [{ nb: 10, allergenes: ['Gluten'], regimes: [] }] })).toBe('Allergies et régimes : 10 adultes déclarés pour 9');
+    expect(erreurGroupe({ ...base, niveaux: [{ nom: 'Plat', enfant: true, plats: [{ frId: 'v', qte: 4 }] }] })).toBe('Nombre de plats enfant : un entier entre 1 et 3');
+    expect(erreurGroupe({ ...base, niveaux: [{ nom: 'Plat', plats: [{ frId: 'v', qte: 10 }] }] })).toBe('Nombre de plats adultes : un entier entre 1 et 9');
+  });
+});
+
+describe('personnes d\'une même ligne qui ne prennent pas le même plat', () => {
+  const profils: Profil[] = [{ id: 'v', nb: 7, allergenes: [], regimes: ['Sans viande'] }];
+  const depart: Niveau = { nom: 'Plat', plats: [{ texte: 'Volaille', qte: null }] };
+  const calc = (n: Niveau) => repartirNombres([n], 15, profils, [], [])[0] as Niveau;
+  const volaille = (n: Niveau) => n.plats[0] as Niveau['plats'][number];
+  const noms = (n: Niveau) => n.plats.slice(1).map(p => restrictionsServies(volaille(n), mangeursDe(n, p, profils, [], []), [], []));
+
+  it('2 risottos tapés : 5 restent à choisir, puis la truite les prend', () => {
+    const risotto = calc(servirA(depart, 'Volaille', ['v'], { texte: 'Risotto' }));
+    expect(risotto.plats.map(p => p.qte)).toEqual([8, 7]);
+    const deux = calc({ ...risotto, plats: [volaille(risotto), { texte: 'Risotto', qte: 2, remplace: 'Volaille', pour: ['v'], saisi: true }] });
+    expect(resteAAdapter(deux, volaille(deux), profils, [], []).map(p => [p.id, p.nb])).toEqual([['v', 5]]);
+    const truite = calc(servirA(deux, 'Volaille', ['v'], { texte: 'Truite' }));
+    expect(truite.plats.map(p => p.qte)).toEqual([8, 2, 5]);
+    expect(resteAAdapter(truite, volaille(truite), profils, [], [])).toEqual([]);
+    expect(noms(truite)).toEqual(['2 sans viande', '5 sans viande']);
+    // 3 risottos finalement : la truite suit
+    const trois = calc({ ...truite, plats: truite.plats.map(p => ('texte' in p && p.texte === 'Risotto' ? { ...p, qte: 3 } : p)) });
+    expect(trois.plats.map(p => p.qte)).toEqual([8, 3, 4]);
+  });
+
+  it('groupe déjà enregistré : la truite reliée par « Pour qui » ne nomme que sa part', () => {
+    const n: Niveau = { nom: 'Plat', plats: [{ texte: 'Volaille', qte: 8 }, { texte: 'Risotto', qte: 2, remplace: 'Volaille', pour: ['v'] }, { texte: 'Truite', qte: 5, pour: ['v'] }] };
+    expect(noms(n).slice(0, 1)).toEqual(['2 sans viande']);
+    expect(personnesDuPlat(n.plats[2] as Niveau['plats'][number], profils).map(p => p.nb)).toEqual([5]);
+    const relie = calc(servirA({ ...n, plats: n.plats.map(p => ({ ...p, saisi: true })) }, 'Volaille', ['v'], { texte: 'Truite' }));
+    expect(noms(relie)).toEqual(['2 sans viande', '5 sans viande']);
   });
 });

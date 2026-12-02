@@ -117,6 +117,10 @@ const b64 = o => btoa(JSON.stringify(o)).replaceAll('+', '-').replaceAll('/', '_
 export function creerBase(options = {}) {
   const db = donneesDeDepart();
   if (options.anciensMenus) db.lava_config.push(JSON.parse(JSON.stringify(ANCIENS_MENUS)));
+  if (options.menuEnfant) {   // plat au statut « Enfant » et menu « Enfant » : un plat, deux desserts au choix
+    db.fiches_recette.push({ id: 'r5', nom: 'VOLAILLE ENFANT', statut: 'enfant', allergenes: 'Céleri, Lactose', sous_recettes: [], photo: null });
+    db.lava_config.push({ id: 'menus', data: { items: [{ id: 'me', nom: 'Enfant', services: [{ nom: 'Plat', plats: [{ frId: 'r5' }] }, { nom: 'Dessert', plats: [{ frId: 'r2' }, { frId: 'r3' }] }] }] } });
+  }
   if (options.ficheImprimee) db.allergenes_imprimes.push(JSON.parse(JSON.stringify(FICHE_IMPRIMEE)));
   if (options.ratio) {   // Yokitup déjà lu, plats reliés, menus composés
     db.lava_config.push(JSON.parse(JSON.stringify(MENUS_RATIO)));

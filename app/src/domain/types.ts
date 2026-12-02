@@ -31,7 +31,7 @@ export type Element =
 /** Portion d'un plat : à la carte (grammage) ou dans les menus (grammageMenu, sinon le grammage carte). */
 export type Portion = 'carte' | 'menu';
 
-export type StatutFR = 'carte' | 'partages' | 'lunch' | 'bestof' | 'archive';
+export type StatutFR = 'carte' | 'partages' | 'lunch' | 'enfant' | 'bestof' | 'archive';
 
 export interface FicheRecette {
   id: string;
@@ -60,7 +60,8 @@ export type PlatCompte = Plat & {
   saisi?: boolean;
 };
 /** Niveau du menu d'un groupe (Entrée, Plat, Dessert…), copié du menu choisi ou composé pour le groupe. */
-export interface Niveau { nom: string; plats: PlatCompte[] }
+/** `enfant` : niveau du menu enfant, compté sur le nombre d'enfants et non sur les adultes. */
+export interface Niveau { nom: string; plats: PlatCompte[]; enfant?: boolean }
 
 /** Brouillon : fiche pas encore validée (à finir), d'une autre couleur dans la liste et marquée sur la fiche imprimée. */
 export type StatutGroupe = 'confirme' | 'brouillon';
@@ -72,6 +73,8 @@ export interface Groupe {
   date: string;
   heure: string;
   pax: number;
+  /** Enfants compris dans `pax` ; ils mangent le menu enfant. */
+  enfants: number;
   salle: string;
   menu_id: string | null;
   menu_nom: string | null;
@@ -95,7 +98,7 @@ export interface Groupe {
 
 /** nb personnes qui ont toutes ces allergies et ces régimes (ex. 1 personne Œuf + Moutarde). */
 /** `id` : identifie la ligne pour la relier à un plat (absent sur les profils tirés des anciennes colonnes texte avant enregistrement). */
-export interface Profil { id?: string; nb: number; allergenes: string[]; regimes: string[] }
+export interface Profil { id?: string; nb: number; allergenes: string[]; regimes: string[]; /** ligne qui concerne des enfants (menu enfant) */ enfant?: boolean }
 
 /** Coordonnées du référent d'un groupe (table groupes_contacts : admin et salle seulement). groupe_id null = groupe supprimé. */
 export interface ContactGroupe {

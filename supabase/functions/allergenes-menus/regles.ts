@@ -26,11 +26,11 @@ export function nomSurFiche(f: { nom: string; nomCourt?: string }): string {
   return court !== "" ? court : premier !== "" ? premier : f.nom.trim();
 }
 
-/** La fiche allergènes unique : tous les plats de la carte actuelle (même liste de statuts que l'app, STATUTS_CARTE). */
+/** La fiche allergènes unique : tous les plats de la carte actuelle (les statuts de l'app, STATUTS_CARTE) et les plats enfant. */
 export const FICHE_CARTE = { id: "carte", nom: "La carte" };
-export const STATUTS_FICHE: readonly string[] = ["partages", "carte", "lunch"];
-/** Sections de la fiche, dans l'ordre du repas ; « Lunch » = plats servis seulement au Lunch (statut lunch), à la fin. */
-export const SECTIONS: readonly string[] = ["Partages", "Entrées", "Plats", "Desserts", "Lunch"];
+export const STATUTS_FICHE: readonly string[] = ["partages", "carte", "lunch", "enfant"];
+/** Sections de la fiche, dans l'ordre du repas ; puis « Lunch » (plats du seul Lunch, statut lunch) et « Enfants » (statut enfant). */
+export const SECTIONS: readonly string[] = ["Partages", "Entrées", "Plats", "Desserts", "Lunch", "Enfants"];
 
 // ── Tableau de la fiche allergènes ──
 
@@ -91,7 +91,7 @@ export function sectionsDesPlats(menus: readonly MenuTemps[]): Map<string, strin
  */
 export function ficheCarte(frs: readonly FicheAllergenes[], menus: readonly MenuTemps[]): LigneAllergenes[] {
   const sections = sectionsDesPlats(menus);
-  const section = (f: FicheAllergenes) => (f.statut === "partages" ? "Partages" : f.statut === "lunch" ? "Lunch" : sections.get(f.id) ?? "Plats");
+  const section = (f: FicheAllergenes) => (f.statut === "partages" ? "Partages" : f.statut === "lunch" ? "Lunch" : f.statut === "enfant" ? "Enfants" : sections.get(f.id) ?? "Plats");
   return frs.filter((f) => STATUTS_FICHE.includes(f.statut))
     .map((f) => ({ cle: f.id, temps: section(f), nom: nomSurFiche(f), allergenes: trier(f.allergenes) }))
     .sort((a, b) => SECTIONS.indexOf(a.temps) - SECTIONS.indexOf(b.temps) || a.nom.localeCompare(b.nom, "fr", { sensitivity: "base" }));

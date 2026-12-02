@@ -544,6 +544,12 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .niv-etat{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;background:#FBEFEE;color:#8F2F29;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none}
 .niv-etat-ok{background:var(--ok-soft,#e6f6ea);color:var(--ok)}
 .niv-qte.fi2.niv-auto{color:var(--ink2)}
+/* menu enfant : nombre de personnes « dont enfants », bascule « Enfant » d'une ligne d'allergies, titre du menu enfant */
+.pax-duo{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:10px;align-items:end;align-self:start}
+.prof-enfant{display:inline-flex;flex:none;align-items:center;gap:4px;min-height:40px;padding:0 12px;border:0;border-radius:999px;background:var(--bg2);color:var(--ink2);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.prof-enfant.actif{background:var(--accent-soft);color:var(--accent-text)}
+.niv-ajouter{margin-bottom:.25rem}
+.niv-enfants{padding:3px 10px;border-radius:999px;background:var(--fill);color:var(--ink2);font-size:13px;font-weight:600;letter-spacing:0}
 .niv-adapte{display:flex;align-items:center;gap:8px;margin:0 0 6px 26px;padding:6px 6px 6px 12px;border-radius:12px}
 .niv-adapte-attente{justify-content:space-between;background:#FBEFEE}
 .niv-adapte-attente .niv-adapte-qui{flex:1;min-width:0;font-size:14px;font-weight:600;color:#8F2F29}
@@ -564,6 +570,8 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .niv-pour>span{padding-top:10px}
 .btn-rm.actif{background:var(--accent-soft);color:var(--accent-text)}
 @media (max-width:600px){.niv-remplace{margin-left:0}}
+.fdoc-enfant{margin-top:1.75rem;padding-top:0.6rem;border-top:2px solid #B5433C;font-size:1rem;font-weight:700;color:#221818;text-transform:uppercase;letter-spacing:0.04em;break-after:avoid}
+.fdoc-enfant+.fdoc-ptitle{margin-top:0.6rem}
 .fdoc-ptitle.fdoc-niv{display:flex;justify-content:space-between;align-items:baseline;gap:1rem}
 .fdoc-total{font-weight:600;letter-spacing:0.04em;color:#6B5C5C;white-space:nowrap}
 .fdoc-total.fdoc-ecart{color:#B5433C}
@@ -715,6 +723,8 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-groupe .fr-allerg-sub{margin-top:0.8mm}
   .fdoc-groupe .fdoc-sep{margin:2mm 0 2.5mm}
   .fdoc-groupe .fdoc-pour{margin-top:0.6mm;font-size:8pt}
+  .fdoc-groupe .fdoc-enfant{margin-top:3mm;padding-top:1.2mm;font-size:9pt}
+  .fdoc-groupe .fdoc-enfant+.fdoc-ptitle{margin-top:1mm}
   .fdoc-brouillon{margin:2mm 0 0;padding:0.8mm 2.5mm;font-size:7.5pt;border-radius:1.5mm}
   .alerte-menu{margin:0 0 2.5mm;padding:1.5mm 3mm;border-radius:2mm;font-size:8.5pt;line-height:1.35;break-inside:avoid}
   .alerte-menu-titre{font-size:7.5pt;margin-bottom:0.8mm}

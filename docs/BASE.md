@@ -5,7 +5,7 @@ Projet « LAVA HUB », ref `qmvxmxzsmpigvseuidcd`, eu-west-1. La base est la sou
 | Table | Notes |
 |---|---|
 | `fiches` | fiches techniques. `allergenes` est du **jsonb** : chaîne « Gluten, Lactose » OU tableau (les deux existent). `ingredients` jsonb, `ficheId` = lien vers une autre fiche. |
-| `fiches_recette` | `allergenes` (texte) est **calculé par la base** ; `sous_recettes` jsonb `[{id,grammage}|{text,grammage}]` (+ `grammage_menu` facultatif : portion Menu quand elle diffère de la Carte ; absent = même grammage) ; `photo` base64 (chargée à la demande) ; `nom_court` (élément principal, écrit sur la fiche allergènes ; `supabase/sql/fiches-recette-nom-court.sql`) ; `statut` carte/partages/lunch/bestof/archive. |
+| `fiches_recette` | `allergenes` (texte) est **calculé par la base** ; `sous_recettes` jsonb `[{id,grammage}|{text,grammage}]` (+ `grammage_menu` facultatif : portion Menu quand elle diffère de la Carte ; absent = même grammage) ; `photo` base64 (chargée à la demande) ; `nom_court` (élément principal, écrit sur la fiche allergènes ; `supabase/sql/fiches-recette-nom-court.sql`) ; `statut` carte/partages/lunch/enfant/bestof/archive (`enfant` : jamais proposé aux adultes ; section « Enfants » de la fiche allergènes). |
 | `lava_config` | `main` = catégories ; `menus` = `{items:[{id,nom,services:[{nom,plats:[{frId}|{text}]}]}]}` (sans prix, voulu). |
 | `groupes` | Voir « Groupes » ci-dessous. |
 | `groupes_contacts` | email et téléphone du référent, **admin et salle seulement** (lecture comprise ; la cuisine ne les voit pas, jamais imprimés). Une ligne par groupe (`groupe_id` unique, `on delete set null` : le contact survit au groupe, nom et date du groupe recopiés). Base marketing : bouton « Contacts » de l'onglet Groupes, un contact par email (sinon téléphone), export CSV. |
@@ -25,6 +25,7 @@ Fiche groupe : date, pax, salle, menu, allergies, régimes.
   - La fiche n'affiche que les plats avec un nombre dès qu'un nombre est saisi dans le niveau (`platsCommandes`).
 - `profils` jsonb `[{nb, allergenes, regimes}]` : une ligne par personne (ou personnes identiques) ; `allergenes` peut contenir des allergies libres (hors des 13, ex. « Kiwi »), cherchées dans le nom, les éléments et les ingrédients des fiches du plat (`alertesMenu`). Vide = ancien groupe, lu depuis les colonnes texte `allergenes`/`regimes` (« Gluten (2) »), toujours réécrites avec le résumé. `supabase/sql/groupes-profils.sql`.
 - `reglement` (aucun/empreinte/acompte/regle) et `boissons` (texte libre) : `supabase/sql/groupes-reglement-boissons.sql`.
+- `enfants` (compris dans `pax`, 0 par défaut) : `supabase/sql/groupes-enfants.sql`. Les niveaux du menu enfant et les lignes d'allergies d'enfants portent `enfant: true` ; le menu enfant est celui de l'onglet Menus nommé « Enfant » (ou « Menu enfant »). Nombres : adultes = `pax − enfants`.
 - `statut` (confirme/brouillon ; brouillon = nom et date seuls exigés, pax peut y être 0, ne réserve pas la salle, bandeau imprimé) : `supabase/sql/groupes-brouillon.sql`.
 - `montant` (euros, vide si rien reçu) et `referent` (nom, imprimé) : `supabase/sql/groupes-contacts.sql`.
 

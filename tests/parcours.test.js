@@ -982,6 +982,74 @@ scenario('Groupes choix dans la carte', {}, async (a) => {
   check('choix enregistré, lié au plat remplacé', cree && JSON.stringify(cree.corps.niveaux[0]) === JSON.stringify({ nom: 'Entrée', plats: [{ text: 'Tartare de veau', qte: 6 }, { frId: 'r3', qte: 1, remplace: 'Tartare de veau', pour: [cree.corps.profils[0].id] }] }), JSON.stringify(cree && cree.corps.niveaux));
 });
 
+scenario('Groupes menu enfant', { menuEnfant: true }, async (a, page) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.remplir('Nom du groupe', 'Baptême Morel'); await a.remplir('Nombre de personnes', '12');
+  await a.remplir('Plat libre (Plat)', 'Bœuf maison'); await a.clic('Libre', 1);
+  check('sans enfant : pas de menu enfant', !(await a.voit('Menu enfant')) && (await a.champ('Nombre — Bœuf maison'))?.valeur === '12');
+  await a.remplir('Dont enfants', '3');
+  check('enfants : le menu enfant s\'ajoute, les adultes sont comptés sans eux', await a.enOrdre(['Bœuf maison', 'Total : 9 / 9 pers.', 'Menu enfant', '3 enfants', 'VOLAILLE ENFANT', 'Total : 3 / 3 enfants'])
+    && (await a.champ('Nombre — Bœuf maison'))?.valeur === '9' && (await a.champ('Nombre — VOLAILLE ENFANT (enfant)'))?.valeur === '3', (await a.texte()).replace(/^[\s\S]*niveaux du menu/, '').slice(0, 600));
+  await a.remplir('Nombre — TARTE AU CITRON (enfant)', '2');
+  check('dessert au choix : l\'autre se complète tout seul', (await a.champ('Nombre — HOUMOUS BETTERAVE (enfant)'))?.valeur === '1');
+  await a.clic('Ajouter une personne'); await a.clic('Enfant — ligne 1'); await a.clic('Gluten');
+  check('allergie d\'enfant : seul le menu enfant est à adapter', await a.attend('1 plat adapté à choisir') && await a.enOrdre(['Menu enfant', 'TARTE AU CITRON', '1 gluten', 'Choisir le plat'])
+    && (await a.champ('Nombre — Bœuf maison'))?.valeur === '9');
+  await a.clic('Adapté avec — TARTE AU CITRON (enfant)'); await a.option('HOUMOUS BETTERAVE');
+  check('plat adapté choisi sous le dessert enfant', await a.attend('Tout est adapté') && (await a.champ('Nombre — HOUMOUS BETTERAVE (enfant)'))?.valeur === '1' && await a.voit('Total : 3 / 3 enfants'));
+  let m = await a.marque(); await a.remplir('Nombre de personnes — ligne 1', '4'); await a.clic('Enregistrer');
+  check('allergies : pas plus d\'enfants que ceux du groupe', await a.notif(m, /4 enfants déclarés pour 3/i) && a.ecritures('groupes', 'POST').length === 0);
+  await a.remplir('Nombre de personnes — ligne 1', '1');
+  await a.clic('Enregistrer');
+  const cree = await a.attendEcriture('groupes', 'POST');
+  const c = cree && cree.corps;
+  check('enfants, niveaux et ligne enfant enregistrés', c && c.enfants === 3 && c.profils[0].enfant === true
+    && JSON.stringify(c.niveaux.map(n => [n.nom, !!n.enfant, n.plats.map(p => p.qte)])) === JSON.stringify([['Plat', false, [9]], ['Plat', true, [3]], ['Dessert', true, [2, 1]]]), JSON.stringify(c && { enfants: c.enfants, niveaux: c.niveaux, profils: c.profils }));
+  await a.clic('Baptême Morel');
+  check('fiche : menu enfant à part, comptes et allergie d\'enfant', await a.enOrdre(['12 personnes dont 3 enfants', 'Bœuf maison', 'Menu enfant · 3 enfants', 'VOLAILLE ENFANT', '3 / 3 enfants', 'TARTE AU CITRON', 'HOUMOUS BETTERAVE', '1 gluten', 'Restrictions', '1 enfant']), (await a.texte()).slice(0, 600));
+  const imp = await a.imprime('Imprimer');
+  check('fiche imprimée avec le menu enfant', imp.texte.includes('menu enfant · 3 enfants') && imp.texte.includes('12 personnes dont 3 enfants'), imp.texte.slice(0, 300));
+  const a4 = await a.feuilleA4();
+  check('fiche avec menu enfant : 1 page A4', a4.pages === 1 && a4.margeHaute === '40mm', JSON.stringify(a4));
+  await a.clic('Modifier');
+  check('réouverture : enfants et nombres repris', (await a.champ('Dont enfants'))?.valeur === '3' && (await a.champ('Nombre — TARTE AU CITRON (enfant)'))?.valeur === '2' && (await a.champ('Nombre — HOUMOUS BETTERAVE (enfant)'))?.valeur === '1');
+  await a.remplir('Dont enfants', '0');
+  check('plus d\'enfant : menu enfant retiré, adultes recomptés', !(await a.voit('Menu enfant')) && (await a.champ('Nombre — Bœuf maison'))?.valeur === '12');
+  await a.clic('Enregistrer');
+  const modif = await a.attendEcriture('groupes', 'PATCH');
+  const d = modif && modif.corps;
+  check('sans enfant : rien du menu enfant n\'est enregistré', d && d.enfants === 0 && d.niveaux.length === 1 && !JSON.stringify(d).includes('"enfant":true'), JSON.stringify(d && { enfants: d.enfants, niveaux: d.niveaux, profils: d.profils }));
+});
+
+scenario('Groupes deux plats pour une même ligne', {}, async (a, page) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.remplir('Nom du groupe', 'Dîner Faure'); await a.remplir('Nombre de personnes', '15');
+  await a.remplir('Plat libre (Plat)', 'Tartare de veau'); await a.clic('Libre', 1);
+  await a.clic('Ajouter une personne'); await a.remplir('Nombre de personnes — ligne 1', '7'); await a.clic('Sans viande');
+  await a.attend('1 plat adapté à choisir');
+  await a.clic('Adapté avec — Tartare de veau'); await a.option('HOUMOUS BETTERAVE');
+  check('premier plat adapté : les 7 personnes', (await a.champ('Nombre — HOUMOUS BETTERAVE'))?.valeur === '7' && await a.voit('7 sans viande'));
+  await a.remplir('Nombre — HOUMOUS BETTERAVE', '2');
+  check('2 seulement : les 5 autres restent à servir', await a.attend('1 plat adapté à choisir') && await a.enOrdre(['HOUMOUS BETTERAVE', '2 sans viande', '5 sans viande', 'Choisir le plat']), (await a.texte()).replace(/^[\s\S]*niveaux du menu/, '').slice(0, 500));
+  await a.clic('Adapté avec — Tartare de veau');
+  const proposes = await page.evaluate(() => [...document.querySelectorAll('[role=option]')].filter(o => o.getClientRects().length).map(o => o.textContent.trim()));
+  check('le plat déjà choisi pour elles n\'est pas reproposé', proposes.includes('TARTE AU CITRON') && !proposes.includes('HOUMOUS BETTERAVE'), JSON.stringify(proposes));
+  await a.option('TARTE AU CITRON');
+  check('second plat : les 5 restants, total juste', await a.attend('Tout est adapté') && (await a.champ('Nombre — TARTE AU CITRON'))?.valeur === '5' && (await a.champ('Nombre — Tartare de veau'))?.valeur === '8' && await a.voit('Total : 15 / 15 pers.'));
+  await a.remplir('Nombre — HOUMOUS BETTERAVE', '3');
+  check('le second suit quand le premier change', (await a.champ('Nombre — TARTE AU CITRON'))?.valeur === '4');
+  await a.remplir('Nombre — HOUMOUS BETTERAVE', '2');
+  await a.clic('Enregistrer');
+  const cree = await a.attendEcriture('groupes', 'POST');
+  check('les deux plats enregistrés avec leur nombre, reliés à la même ligne', cree && JSON.stringify(cree.corps.niveaux[0].plats.map(p => [p.qte, !!p.remplace, (p.pour || []).length])) === JSON.stringify([[8, false, 0], [2, true, 1], [5, true, 1]]), JSON.stringify(cree && cree.corps.niveaux));
+  await a.clic('Dîner Faure');
+  check('fiche : chacun son nombre de personnes', await a.enOrdre(['HOUMOUS BETTERAVE', '2 sans viande', 'TARTE AU CITRON', '5 sans viande']) && !(await a.voit('7 sans viande')), (await a.texte()).slice(0, 500));
+});
+
 scenario('Journal', {}, async (a) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Journal');

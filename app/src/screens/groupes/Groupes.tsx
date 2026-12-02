@@ -1,8 +1,8 @@
 import { Fragment, useCallback, useEffect, useState } from 'react';
 import type { ContactGroupe, Groupe } from '../../domain/types';
-import { alertesGroupe, clePlat, libelleProfil, niveauxDuGroupe, personnesDuPlat, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, servisPar, totalNiveau } from '../../domain/menus';
+import { alertesGroupe, clePlat, effectif, libelleNb, profilsDe, libelleProfil, niveauxDuGroupe, personnesDuPlat, platAffiche, platsCommandes, restrictionsServies, resumeAlertes, mangeursDe, totalNiveau } from '../../domain/menus';
 import { AlertesMenu } from './AlertesMenu';
-import { contactsUniques, csvContacts, dateCourte, dateLongue, erreurGroupe, euros, groupesFiltres, libelleReglement } from '../../domain/groupes';
+import { contactsUniques, csvContacts, dateCourte, dateLongue, erreurGroupe, euros, groupesFiltres, libellePax, libelleReglement, resumeProfils } from '../../domain/groupes';
 import { contient, heureFr, pluriel } from '../../domain/texte';
 import { changerStatut, chargerContacts, supprimerGroupe } from '../../db/groupes';
 import { telecharger } from '../../lib/image';
@@ -59,7 +59,7 @@ export function Groupes() {
         {pret && !liste.length && <Vide icone="users" titre="Aucun groupe" texte="Rien à afficher ici" />}
         {liste.map(g => {
           const conflit = resumeAlertes(alertesGroupe(g, menus, fichesRecette, fiches));
-          const infos = [dateCourte(g.date), heureFr(g.heure), g.pax > 0 ? `${g.pax} pers.` : '', g.salle, menus.find(m => m.id === g.menu_id)?.nom ?? g.menu_nom ?? (g.niveaux.some(n => n.plats.length) ? 'Sur mesure' : '')].filter(Boolean).join(' · ');
+          const infos = [dateCourte(g.date), heureFr(g.heure), g.pax > 0 ? `${g.pax} pers.${g.enfants ? ` dont ${g.enfants} enf.` : ''}` : '', g.salle, menus.find(m => m.id === g.menu_id)?.nom ?? g.menu_nom ?? (g.niveaux.some(n => n.plats.length) ? 'Sur mesure' : '')].filter(Boolean).join(' · ');
           return (
             <div key={g.id} className={`fc${g.statut === 'brouillon' ? ' fc-brouillon' : ''}`} role="button" tabIndex={0} onClick={() => { setOuvert(g.id); }}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOuvert(g.id); } }}>
@@ -132,7 +132,7 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
     }>
       <div className="fdoc fdoc-groupe">
         <div className="fdoc-hdr"><div className="fdoc-sur">Fiche groupe</div><div className="fdoc-nom">{g.nom}</div>
-          <div className="fdoc-cles">{[dateLongue(g.date), heureFr(g.heure), g.pax > 0 ? pluriel(g.pax, 'personne') : '', g.salle, nomMenu ? `Menu ${nomMenu}` : niveaux.length ? 'Menu sur mesure' : ''].filter(Boolean).map(t => <span key={t}>{t}</span>)}</div>
+          <div className="fdoc-cles">{[dateLongue(g.date), heureFr(g.heure), libellePax(g.pax, g.enfants), g.salle, nomMenu ? `Menu ${nomMenu}` : niveaux.length ? 'Menu sur mesure' : ''].filter(Boolean).map(t => <span key={t}>{t}</span>)}</div>
         </div>
         {g.statut === 'brouillon' && <div className="fdoc-brouillon" role="note">Brouillon — fiche non validée</div>}
         <div className="fdoc-body">
@@ -142,25 +142,29 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
           {!niveaux.length && <><div className="fdoc-ptitle">Menu</div>
             <div className="ci-label" style={{ color: 'var(--gt)' }}>{m ? "Ce menu n'a pas encore de plats." : 'Menu sur mesure — voir les notes.'}</div></>}
           {niveaux.map((n, i) => {
-            const { total, ecart } = totalNiveau(n, g.pax);
+            const convives = effectif(n, g.pax, g.enfants);
+            const { total, ecart } = totalNiveau(n, convives);
+            const profils = profilsDe(g.profils, n.enfant);
+            const public_ = resumeProfils(profils);
             return (
               <Fragment key={i}>
+                {n.enfant && !niveaux[i - 1]?.enfant && <div className="fdoc-enfant">Menu enfant{g.enfants > 0 ? ` · ${pluriel(g.enfants, 'enfant')}` : ''}</div>}
                 <div className="fdoc-ptitle fdoc-niv"><span>{n.nom || 'Menu'}</span>
-                  {total > 0 && <span className={`fdoc-total${ecart ? ' fdoc-ecart' : ''}`}>{total}{g.pax > 0 ? ` / ${g.pax}` : ''} pers.{ecart < 0 ? ` · il manque ${-ecart}` : ecart > 0 ? ` · ${ecart} de trop` : ''}</span>}</div>
+                  {total > 0 && <span className={`fdoc-total${ecart ? ' fdoc-ecart' : ''}`}>{total}{convives > 0 ? ` / ${convives}` : ''} {n.enfant ? 'enfants' : 'pers.'}{ecart < 0 ? ` · il manque ${-ecart}` : ecart > 0 ? ` · ${ecart} de trop` : ''}</span>}</div>
                 <div className="fdoc-steps">{platsCommandes(n).map((p, k) => {
                   const d = platAffiche(p, fichesRecette, fiches);
-                  const risques = d.allergenes.filter(a => g.allergenes.includes(a));
+                  const risques = d.allergenes.filter(a => public_.allergenes.includes(a));
                   // plat de remplacement : « 1 sans viande » (qui le mange) ; à défaut, le plat qu'il remplace
                   const remplace = p.remplace === undefined ? undefined : n.plats.find(q => clePlat(q) === p.remplace);
-                  const qui = remplace ? restrictionsServies(remplace, servisPar(p, g.profils), fichesRecette, fiches) : '';
+                  const qui = remplace ? restrictionsServies(remplace, mangeursDe(n, p, profils, fichesRecette, fiches), fichesRecette, fiches) : '';
                   const servi = remplace ? qui || `à la place de ${platAffiche(remplace, fichesRecette, fiches).nom}` : '';
-                  const pour = qui ? [] : personnesDuPlat(p, g.profils);   // « 1 sans viande » le dit déjà
+                  const pour = qui ? [] : personnesDuPlat(p, profils);   // « 1 sans viande » le dit déjà
                   return (
                     <div key={k} className="fdoc-step">
                       {avecQte
                         ? <div className="fdoc-snum fdoc-qte" aria-label={p.qte === null ? 'Nombre non précisé' : `${p.qte} ×`}>{p.qte ?? '–'}</div>
                         : <div className="fdoc-snum">{(debuts[i] ?? 0) + k + 1}</div>}
-                      <div className="fdoc-stxt">{d.nom}{servi && <span className="fdoc-remplace"> · {servi}</span>}{pour.length > 0 && <div className="fdoc-pour"><span className="fdoc-pour-lib">Pour</span>{pour.map(x => <span key={x.id} className="fdoc-pour-tag">{libelleProfil(x)} · {x.nb} pers.</span>)}</div>}{risques.length > 0 && <div className="fr-sr-allerg" style={{ margin: '0.3rem 0 0' }}><Etiquettes liste={risques} effectifs={g.effectifs} /></div>}</div>
+                      <div className="fdoc-stxt">{d.nom}{servi && <span className="fdoc-remplace"> · {servi}</span>}{pour.length > 0 && <div className="fdoc-pour"><span className="fdoc-pour-lib">Pour</span>{pour.map(x => <span key={x.id} className="fdoc-pour-tag">{libelleProfil(x)} · {libelleNb(x)}</span>)}</div>}{risques.length > 0 && <div className="fr-sr-allerg" style={{ margin: '0.3rem 0 0' }}><Etiquettes liste={risques} effectifs={public_.effectifs} /></div>}</div>
                     </div>
                   );
                 })}</div>
@@ -172,7 +176,7 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
           {/* une ligne par personne (ou personnes identiques) : allergies en rouge, régimes en gris */}
           {!g.profils.length && <span style={{ fontSize: '0.875rem', color: 'var(--gt)' }}>Aucune allergie ni régime déclaré</span>}
           {g.profils.map((p, i) => (
-            <div key={i} className="fr-allerg-sub" style={i ? undefined : { marginTop: 0 }}><span className="fr-allerg-sub-lbl">{p.nb} pers.</span>
+            <div key={i} className="fr-allerg-sub" style={i ? undefined : { marginTop: 0 }}><span className="fr-allerg-sub-lbl">{libelleNb(p)}</span>
               <Etiquettes liste={p.allergenes} />{p.regimes.map(r => <span key={r} className="fr-allerg-tag fr-regime-tag">{r}</span>)}</div>
           ))}
           {/* référent et règlement sur une même ligne : la fiche tient sur une page A4 */}

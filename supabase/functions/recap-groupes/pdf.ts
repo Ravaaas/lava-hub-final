@@ -113,6 +113,11 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
   if (!g.niveaux.length && g.vide) { titre("Menu"); y -= 12; texte(g.vide, ML, y, 9, R, MUTE); y -= 4; }
   const XN = ML + 10 * MM, XT = XN + 2.5 * MM, TX = MR - XT - 2.5 * MM;   // colonne des nombres, texte
   for (const n of g.niveaux) {
+    // menu enfant : son titre, au-dessus de ses niveaux
+    if (n.section) {
+      place(26 + 34 + 20);
+      y -= 12; trait(y, 1.4, RED); y -= 13; texte(n.section.toUpperCase(), ML, y, 10, B, INK); y += 7;
+    }
     // titre du niveau + total, gardés avec la première ligne
     place(34 + 20);
     y -= 18; espace(n.nom, ML, y, 8, 1.4);
@@ -170,7 +175,7 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
   for (const r of g.restrictions) {
     place(20);
     y -= 16;
-    espace(`${r.nb} pers.`, ML, y, 7, 0.9);
+    espace(r.qui, ML, y, 7, 0.9);
     let x = ML + 19 * MM;
     for (const [t, regime] of [...r.allergenes.map((t) => [t, false] as const), ...r.regimes.map((t) => [t, true] as const)]) {
       const w = larg(t, 8, R) + 12;

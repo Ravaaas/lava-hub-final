@@ -39,6 +39,32 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     expect(srv.alertesMenu(niveaux as never, [{ nb: 1, allergenes: [], regimes: ['Halal'] }], srvFrs, srvFiches)).toEqual([]);
   });
 
+  it('menu enfant : alertes, totaux, titre et personnes séparés des adultes', () => {
+    const kids: Niveau[] = [{ nom: 'Plat', enfant: true, plats: [{ frId: 'v', qte: 2 }] }, { nom: 'Dessert', enfant: true, plats: [{ frId: 'd', qte: 3 }] }];
+    const tous = [...niveaux, ...kids];
+    const lignes: Profil[] = [...profils, { id: 'e', nb: 1, allergenes: ['Lactose'], regimes: [], enfant: true }];
+    const app = alertesMenu(tous, lignes, appFrs, appFiches);
+    expect(srv.alertesMenu(tous as never, lignes, srvFrs, srvFiches)).toEqual(app);
+    // le dessert au lactose ne concerne que l'enfant : côté adultes, personne n'est allergique au lactose
+    expect(app.filter(a => a.plat === 'DESSERT').map(a => [!!a.enfant, a.personnes, a.allergenes.includes('Lactose')])).toEqual([[false, 3, false], [true, 1, true]]);
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 14, enfants: 3, profils: lignes, niveaux: [...niveauxBruts, ...kids] });
+    const f = srv.construireFiche(g, [], srvFrs, srvFiches);
+    expect(f.cles).toContain('14 personnes dont 3 enfants');
+    expect(f.niveaux.map(n => n.section)).toEqual([undefined, undefined, 'Menu enfant · 3 enfants', undefined]);
+    expect(f.niveaux.map(n => n.total)).toEqual(['11 / 11 pers.', '11 / 11 pers.', '2 / 3 enfants · il manque 1', '3 / 3 enfants']);
+    expect(f.niveaux[3]?.plats[0]?.risques).toEqual(['Lactose × 1']);
+    expect(f.niveaux[1]?.plats[0]?.risques).toEqual([]);
+    expect(f.restrictions.map(r => r.qui)).toEqual(['1 pers.', '2 pers.', '1 pers.', '1 enfant']);
+    expect(f.alertes.filter(a => a.plat === 'DESSERT')[1]?.texte).toMatch(/^ \(menu enfant\) — Lactose/);
+  });
+
+  it('une ligne de personnes partagée entre deux plats adaptés : chacun son nombre', () => {
+    const partage: Niveau[] = [{ nom: 'Plat', plats: [{ frId: 'b', qte: 8 }, { texte: 'Risotto', qte: 2, remplace: 'b', pour: ['x'] }, { texte: 'Truite', qte: 5, remplace: 'b', pour: ['x'] }] }];
+    const lignes: Profil[] = [{ id: 'x', nb: 7, allergenes: ['Gluten'], regimes: [] }];
+    const f = srv.construireFiche(srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 15, profils: lignes, niveaux: partage.map(n => ({ nom: n.nom, plats: n.plats.map(({ texte, ...p }: Record<string, unknown>) => (texte === undefined ? p : { ...p, text: texte })) })) }), [], srvFrs, srvFiches);
+    expect(f.niveaux[0]?.plats.map(p => p.remplace)).toEqual(['', '2 gluten', '5 gluten']);
+  });
+
   it('plats servis : seuls les plats avec un nombre dès qu\'un nombre est saisi', () => {
     for (const n of niveaux) expect(srv.platsCommandes(n as never)).toEqual(platsCommandes(n));
     expect(srv.platsCommandes(niveaux[0] as never).map(p => ('texte' in p ? p.texte : p.frId))).toEqual(['b', 'Bœuf sans tempura']);
