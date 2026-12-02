@@ -190,18 +190,39 @@ export function alertesMenu(niveaux: readonly Niveau[], profils: readonly Profil
     .map(a => (enfant ? { ...a, enfant } : a)));
 }
 
+/**
+ * Personnes qui peuvent manger ce plat du niveau : tout le public, sauf s'il leur est réservé par « Pour qui » : relié à des personnes
+ * et pas plus de plats qu'elles (sans nombre : réservé dès qu'un autre choix du niveau en a un). Dans le doute, tout le monde reste vérifié.
+ */
+function convivesDe(n: Niveau, p: PlatCompte, profils: readonly Profil[]): readonly Profil[] {
+  const relies = profils.filter(x => x.id !== undefined && p.pour?.includes(x.id));
+  const reserve = relies.length > 0 && (p.qte === null
+    ? n.plats.some(q => q !== p && q.qte !== null && !estRemplacant(n, q))
+    : p.qte <= relies.reduce((t, x) => t + x.nb, 0));
+  return reserve ? relies : profils;
+}
+
+/** Plats servis des niveaux, chacun une fois (par son nom), avec les personnes qui peuvent le manger. */
+function platsEtConvives(niveaux: readonly Niveau[], profils: readonly Profil[], nomDe: (p: PlatCompte) => string) {
+  const vus = new Map<string, { p: PlatCompte; eux: Set<Profil> }>();
+  for (const n of niveaux) for (const p of platsCommandes(n)) {
+    const nom = nomDe(p);
+    const vu = vus.get(nom) ?? { p, eux: new Set<Profil>() };
+    for (const x of convivesDe(n, p, profils)) vu.eux.add(x);
+    vus.set(nom, vu);
+  }
+  return [...vus.values()].map(v => ({ p: v.p, siens: profils.filter(x => v.eux.has(x)) }));
+}
+
 function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] {
   const { regimes, libres } = exigences(profils);
   if (!profils.some(p => p.allergenes.length) && !regimes.length) return [];
-  const vus = new Set<string>();
-  return niveaux.flatMap(platsCommandes).flatMap(p => {
+  return platsEtConvives(niveaux, profils, p => platAffiche(p, frs, fiches).nom).flatMap(({ p, siens }) => {
     const d = platAffiche(p, frs, fiches);
-    if (vus.has(d.nom)) return [];
-    vus.add(d.nom);
-    const { indices, contenus, touches } = contredit(p, d.allergenes, profils, regimes, libres, frs, fiches);
+    const { indices, contenus, touches } = contredit(p, d.allergenes, siens, regimes, libres, frs, fiches);
     if (!touches.length) return [];
     const allergenes = contenus.filter(a => touches.some(x => x.allergenes.includes(a) || x.regimes.includes(a)));
-    const visibles = Object.fromEntries(Object.entries(indices).filter(([, t]) => sansAccents(t) !== sansAccents(d.nom)));
+    const visibles = Object.fromEntries(Object.entries(indices).filter(([a, t]) => allergenes.includes(a) && sansAccents(t) !== sansAccents(d.nom)));
     const personnes = touches.reduce((t, x) => t + x.nb, 0);
     const cle = clePlat(p);
     const remplacants = niveaux.flatMap(n => (n.plats.some(q => clePlat(q) === cle) ? n.plats.filter(q => q.remplace === cle && clePlat(q) !== cle) : []));
@@ -274,7 +295,7 @@ function nombresAdaptes(n: Niveau, concernes: readonly Profil[], frs: readonly F
     const lignes = n.plats.filter(p => estRemplacant(n, p) && p.remplace === clePlat(b));
     if (!lignes.length) continue;
     const auto = lignes.filter(p => !p.saisi && p.pour?.length);
-    const { reste } = partager(lignes.filter(p => p.saisi && p.qte !== null), personnesConcernees(b, concernes, frs, fiches));
+    const { reste } = partager(lignes.filter(p => p.saisi && p.qte !== null), personnesConcernees(b, convivesDe(n, b, concernes), frs, fiches));
     let libres = reste;
     for (const p of auto) {
       const servis = libres.filter(x => x.id !== undefined && p.pour?.includes(x.id));
@@ -312,7 +333,7 @@ function partager(lignes: readonly PlatCompte[], concernes: readonly Profil[]): 
 
 /** Plats adaptés rangés sous le plat `b` : qui mange chacun (nombre de personnes de chaque ligne), et qui reste à servir. */
 export function partsAdaptees(n: Niveau, b: PlatCompte, profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]) {
-  return partager(n.plats.filter(p => estRemplacant(n, p) && p.remplace === clePlat(b)), personnesConcernees(b, profils, frs, fiches));
+  return partager(n.plats.filter(p => estRemplacant(n, p) && p.remplace === clePlat(b)), personnesConcernees(b, convivesDe(n, b, profils), frs, fiches));
 }
 
 /**

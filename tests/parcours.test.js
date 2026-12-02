@@ -1050,6 +1050,26 @@ scenario('Groupes deux plats pour une même ligne', {}, async (a, page) => {
   check('fiche : chacun son nombre de personnes', await a.enOrdre(['HOUMOUS BETTERAVE', '2 sans viande', 'TARTE AU CITRON', '5 sans viande']) && !(await a.voit('7 sans viande')), (await a.texte()).slice(0, 500));
 });
 
+scenario('Groupes plat réservé à une personne', {}, async (a) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.remplir('Nom du groupe', 'Déjeuner Flinois'); await a.remplir('Nombre de personnes', '15');
+  await a.remplir('Plat libre (Plat)', 'Volaille bien cuite'); await a.clic('Libre', 1);
+  await a.remplir('Plat libre (Plat)', 'Tartare de veau'); await a.clic('Libre', 1);
+  await a.clic('Ajouter une personne'); await a.remplir('Nombre de personnes — ligne 1', '7'); await a.clic('Sans viande');
+  await a.clic('Ajouter une personne'); await a.remplir('Autre allergie ou intolérance — ligne 2', 'F enceinte'); await a.clic('Ajouter');
+  await a.clic('Pour qui — Volaille bien cuite'); await a.clic('1 pers. — F enceinte');
+  await a.remplir('Nombre — Volaille bien cuite', '1'); await a.remplir('Nombre — Tartare de veau', '7');
+  check('plat réservé : un seul plat adapté à choisir, sous le tartare', await a.attend('1 plat adapté à choisir') && !(await a.existe('Adapté avec — Volaille bien cuite')), (await a.texte()).replace(/^[\s\S]*niveaux du menu/, '').slice(0, 500));
+  await a.clic('Adapté avec — Tartare de veau'); await a.option('HOUMOUS BETTERAVE');
+  check('les 7 servis : tout est adapté, total juste', await a.attend('Tout est adapté') && await a.voit('Total : 15 / 15 pers.'));
+  await a.clic('Enregistrer');
+  await a.attendEcriture('groupes', 'POST');
+  await a.clic('Déjeuner Flinois');
+  check('fiche : plus de plat à adapter', await a.attend('Volaille bien cuite') && !(await a.voit('Plats à adapter')) && !(await a.voit('Conflit')), (await a.texte()).slice(0, 500));
+});
+
 scenario('Journal', {}, async (a) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Journal');

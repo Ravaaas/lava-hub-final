@@ -673,3 +673,30 @@ describe('personnes d\'une même ligne qui ne prennent pas le même plat', () =>
     expect(noms(relie)).toEqual(['2 sans viande', '5 sans viande']);
   });
 });
+
+describe('plat réservé à certaines personnes (« Pour qui »)', () => {
+  const profils: Profil[] = [{ id: 'v', nb: 7, allergenes: [], regimes: ['Sans viande'] }, { id: 'f', nb: 1, allergenes: ['F enceinte'], regimes: [] }];
+  const niveau = (cuite: Partial<Niveau['plats'][number]>): Niveau => ({ nom: 'Plat', plats: [
+    { texte: 'Volaille bien cuite', qte: 1, pour: ['f'], ...cuite }, { texte: 'Volaille BBQ', qte: 7 },
+    { texte: 'Risotto', qte: 2, remplace: 'Volaille BBQ', pour: ['v'] }, { texte: 'Truite', qte: 5, remplace: 'Volaille BBQ', pour: ['v'] },
+  ] });
+  const alertes = (n: Niveau, p = profils) => alertesMenu([n], p, [], []).map(a => [a.plat, a.personnes, a.adapte === true]);
+  const reste = (n: Niveau) => resteAAdapter(n, n.plats[0] as Niveau['plats'][number], profils, [], []).map(p => p.id);
+
+  it('les autres ne le mangent pas : ni alerte ni plat à choisir pour eux', () => {
+    expect(alertes(niveau({}))).toEqual([['Volaille BBQ', 7, true]]);
+    expect(reste(niveau({}))).toEqual([]);
+    // sans nombre, à côté de plats qui en ont un : réservé aussi
+    expect(alertes(niveau({ qte: null }))).toEqual([['Volaille BBQ', 7, true]]);
+    expect(reste(niveau({ qte: null }))).toEqual([]);
+  });
+  it('plus de plats que de personnes reliées, ou aucun nombre dans le niveau : tout le monde reste vérifié', () => {
+    expect(alertes(niveau({ qte: 3 }))[0]).toEqual(['Volaille bien cuite', 7, false]);
+    expect(reste(niveau({ qte: 3 }))).toEqual(['v']);
+    expect(alertes({ nom: 'Plat', plats: [{ texte: 'Volaille bien cuite', qte: null, pour: ['f'] }] })).toEqual([['Volaille bien cuite', 7, false]]);
+  });
+  it('la personne reliée est elle-même concernée : l\'alerte reste, pour elle seule', () => {
+    const p: Profil[] = [profils[0] as Profil, { id: 'f', nb: 1, allergenes: [], regimes: ['Sans viande'] }];
+    expect(alertes(niveau({}), p)[0]).toEqual(['Volaille bien cuite', 1, false]);
+  });
+});

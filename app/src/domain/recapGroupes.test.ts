@@ -65,6 +65,17 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     expect(f.niveaux[0]?.plats.map(p => p.remplace)).toEqual(['', '2 gluten', '5 gluten']);
   });
 
+  it('plat réservé par « Pour qui » : les autres personnes ne sont pas à adapter dessus', () => {
+    const reserve: Niveau[] = [{ nom: 'Plat', plats: [{ texte: 'Volaille bien cuite', qte: 1, pour: ['f'] }, { texte: 'Volaille BBQ', qte: 7 }, { texte: 'Truite', qte: 7, remplace: 'Volaille BBQ', pour: ['x'] }] }];
+    const lignes: Profil[] = [{ id: 'x', nb: 7, allergenes: [], regimes: ['Sans viande'] }, { id: 'f', nb: 1, allergenes: ['F enceinte'], regimes: [] }];
+    const bruts = reserve.map(n => ({ nom: n.nom, plats: n.plats.map(({ texte, ...p }: Record<string, unknown>) => ({ ...p, text: texte })) }));
+    const app = alertesMenu(reserve, lignes, appFrs, appFiches);
+    expect(app.map(a => [a.plat, a.adapte])).toEqual([['Volaille BBQ', true]]);
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 15, profils: lignes, niveaux: bruts });
+    expect(srv.alertesMenu(g.niveaux, g.profils, srvFrs, srvFiches)).toEqual(app);
+    expect(srv.construireFiche(g, [], srvFrs, srvFiches).alertes).toEqual([]);
+  });
+
   it('plats servis : seuls les plats avec un nombre dès qu\'un nombre est saisi', () => {
     for (const n of niveaux) expect(srv.platsCommandes(n as never)).toEqual(platsCommandes(n));
     expect(srv.platsCommandes(niveaux[0] as never).map(p => ('texte' in p ? p.texte : p.frId))).toEqual(['b', 'Bœuf sans tempura']);

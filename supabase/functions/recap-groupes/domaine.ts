@@ -249,18 +249,39 @@ const profilsDe = (profils: readonly Profil[], enfant: boolean | undefined): Pro
 /** « 2 pers. », ou « 2 enfants » pour une ligne d'enfants. */
 export const libelleNb = (p: { nb: number; enfant?: boolean }): string => (p.enfant ? `${p.nb} ${p.nb > 1 ? "enfants" : "enfant"}` : `${p.nb} pers.`);
 
+/**
+ * Personnes qui peuvent manger ce plat du niveau : tout le public, sauf s'il leur est réservé par « Pour qui » : relié à des personnes
+ * et pas plus de plats qu'elles (sans nombre : réservé dès qu'un autre choix du niveau en a un). Dans le doute, tout le monde reste vérifié.
+ */
+function convivesDe(n: Niveau, p: PlatCompte, profils: readonly Profil[]): readonly Profil[] {
+  const relies = profils.filter(x => x.id !== undefined && p.pour?.includes(x.id));
+  const reserve = relies.length > 0 && (p.qte === null
+    ? n.plats.some(q => q !== p && q.qte !== null && !n.plats.some(r => r !== q && r.remplace === undefined && clePlat(r) === q.remplace))
+    : p.qte <= relies.reduce((t, x) => t + x.nb, 0));
+  return reserve ? relies : profils;
+}
+
+/** Plats servis des niveaux, chacun une fois (par son nom), avec les personnes qui peuvent le manger. */
+function platsEtConvives(niveaux: readonly Niveau[], profils: readonly Profil[], nomDe: (p: PlatCompte) => string) {
+  const vus = new Map<string, { p: PlatCompte; eux: Set<Profil> }>();
+  for (const n of niveaux) for (const p of platsCommandes(n)) {
+    const nom = nomDe(p);
+    const vu = vus.get(nom) ?? { p, eux: new Set<Profil>() };
+    for (const x of convivesDe(n, p, profils)) vu.eux.add(x);
+    vus.set(nom, vu);
+  }
+  return [...vus.values()].map(v => ({ p: v.p, siens: profils.filter(x => v.eux.has(x)) }));
+}
+
 function alertesPublic(niveaux: readonly Niveau[], profils: readonly Profil[], frs: readonly FicheRecette[], fiches: readonly Fiche[]): Alerte[] {
   const { regimes, libres } = exigences(profils);
   if (!profils.some((p) => p.allergenes.length) && !regimes.length) return [];
-  const vus = new Set<string>();
-  return niveaux.flatMap(platsCommandes).flatMap((p) => {
+  return platsEtConvives(niveaux, profils, p => platAffiche(p, frs).nom).flatMap(({ p, siens }) => {
     const d = platAffiche(p, frs);
-    if (vus.has(d.nom)) return [];
-    vus.add(d.nom);
-    const { indices, contenus, touches } = contredit(p, d.allergenes, profils, regimes, libres, frs, fiches);
+    const { indices, contenus, touches } = contredit(p, d.allergenes, siens, regimes, libres, frs, fiches);
     if (!touches.length) return [];
     const allergenes = contenus.filter((a) => touches.some((x) => x.allergenes.includes(a) || x.regimes.includes(a)));
-    const visibles = Object.fromEntries(Object.entries(indices).filter(([, t]) => sansAccents(t) !== sansAccents(d.nom)));
+    const visibles = Object.fromEntries(Object.entries(indices).filter(([a, t]) => allergenes.includes(a) && sansAccents(t) !== sansAccents(d.nom)));
     const personnes = touches.reduce((t, x) => t + x.nb, 0);
     const cle = clePlat(p);
     const remplacants = niveaux.flatMap((n) => (n.plats.some((q) => clePlat(q) === cle) ? n.plats.filter((q) => q.remplace === cle && clePlat(q) !== cle) : []));
@@ -287,7 +308,7 @@ export function mangeursDe(n: Niveau, p: PlatCompte, profils: readonly Profil[],
   const b = n.plats.find((q) => q !== p && q.remplace === undefined && clePlat(q) === p.remplace);
   if (!b) return relies;
   const { regimes, libres } = exigences(profils);
-  const concernes = contredit(b, platAffiche(b, frs).allergenes, profils, regimes, libres, frs, fiches).touches;
+  const concernes = contredit(b, platAffiche(b, frs).allergenes, convivesDe(n, b, profils), regimes, libres, frs, fiches).touches;
   const libre = new Map<Profil, number>(concernes.map((x) => [x, x.nb]));
   const parts = new Map<PlatCompte, Profil[]>();
   // les plats qui ont un nombre se servent d'abord ; un plat sans nombre sert tous ceux qui restent
