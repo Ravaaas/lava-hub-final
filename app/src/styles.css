@@ -338,6 +338,15 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .bn-btn{height:32px;padding:0 16px;background:transparent;border:0;border-radius:999px;font-size:14px;font-weight:500;color:var(--ink2);transition:background-color .3s var(--spring),color .2s}
 .bn-btn.active{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.08)}
 .fd-content{max-width:820px;margin:0 auto;padding:12px 24px 80px}
+/* allergène peut-être oublié (admin, jamais imprimé) : ambre, comme tout ce qui touche aux allergènes */
+.oubli{margin:0 0 12px;padding:12px 16px;background:var(--warn-bg);color:var(--warn-tx);border:1px solid var(--warn-line);border-radius:var(--r);font-size:15px;line-height:1.45}
+.fg2>.oubli{margin:10px 0 0}
+.oubli-titre{display:flex;align-items:center;gap:8px;font-weight:700}
+.oubli ul{list-style:none;margin:6px 0;padding:0}
+.oubli li{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:3px 0}
+.oubli li>span{min-width:0}
+.oubli li>.btn{flex:none}
+.oubli-aide{font-size:14px}
 
 /* ── feuilles document : elles imitent les PDF, donc elles gardent la charte rouge LAVA ── */
 .fdoc{position:relative;min-height:29.7cm;background:#fff;font-family:var(--font);border-radius:var(--r-lg);box-shadow:var(--sh2)}

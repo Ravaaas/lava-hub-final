@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-03",
+    titre: "Allergènes peut-être oubliés, recherche sans accents, impression confirmée",
+    desc: "Pour les admins, une fiche technique ou une fiche recette signale en ambre un allergène évoqué par un ingrédient ou un élément écrit à la main mais pas coché ; dans le formulaire d'une fiche technique, « Cocher » l'ajoute. C'est une aide d'après les noms, à vérifier (les sulfites ne sont pas cherchés). Les recherches ne tiennent plus compte des accents (« gelee » trouve « GELÉE », « oeuf » trouve « ŒUF »). Après l'impression de la fiche allergènes, l'application demande si la feuille est bien sortie avant de retirer « À réimprimer ».",
+  },
+  {
+    date: "2026-12-03",
     titre: "Événement extérieur : la fiche de fonction",
     desc: "Dans un groupe, le type « Événement extérieur » remplace la salle par le lieu et crée une fiche de fonction pour la cuisine : plat par plat, les éléments de la fiche recette à emporter, le grammage d'une portion, le total pour le nombre de portions et une case à cocher, puis le matériel à prévoir (une ligne par objet). Elle s'imprime et part avec l'email du lundi."
   },

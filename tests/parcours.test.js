@@ -287,6 +287,8 @@ scenario('Fiches techniques', {}, async (a, page) => {
   check('3 fiches listées', await a.voit('VELOUTÉ CURRY') && await a.voit('CROUSTILLANT SARRASIN') && await a.voit('GANACHE CHOCOLAT'));
   await a.remplir('Rechercher…', 'curry');
   check('recherche par nom', await a.attendPlus('GANACHE CHOCOLAT') && await a.voit('VELOUTÉ CURRY'));
+  await a.remplir('Rechercher…', 'veloute');
+  check('recherche sans les accents', await a.attend('VELOUTÉ CURRY') && await a.attendPlus('GANACHE CHOCOLAT'));
   await a.remplir('Rechercher…', 'sarrasin');
   check('recherche par ingrédient', await a.attend('GANACHE CHOCOLAT') && !(await a.voit('VELOUTÉ CURRY')));
   await a.remplir('Rechercher…', '');
@@ -444,6 +446,27 @@ scenario('Anciens menus', { anciensMenus: true }, async (a) => {
   check('3 temps d\'avant : affiché en Temps 1, 2, 3', await a.enOrdre(['Temps 1', 'Temps 2', 'CASSOLETTE DE SAINT-JACQUES', 'Temps 3']) && !(await a.voit('Entrée')));
 });
 
+scenario('Allergènes peut-être oubliés', {}, async (a, page, base) => {
+  base.db.fiches.push({ id: 'f9', nom: 'MOELLEUX TEST', categorie: 'Dessert', quantite_nette: '', conditionnement: '[]', allergenes: '', ingredients: [{ nom: 'OEUFS ENTIERS', quantite: '4', unite: 'pièce' }, { nom: 'LAIT DE COCO', quantite: '100', unite: 'g' }], process: [] });
+  base.db.fiches_recette.push({ id: 'r9', nom: 'DESSERT TEST', statut: 'carte', allergenes: '', sous_recettes: [{ id: 'f9', grammage: '' }, { text: 'Amandes torréfiées', grammage: '' }], photo: null });
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.clic('MOELLEUX TEST');
+  check('fiche technique : œuf signalé avec son ingrédient, pas le lait de coco', await a.attend('Allergène peut-être oublié') && await a.voit('d\'après « OEUFS ENTIERS »') && !(await a.voit('d\'après « LAIT DE COCO »')));
+  const imp = await a.imprime('Imprimer');
+  check('l\'alerte ne s\'imprime pas', !imp.texte.includes('peut-être oublié'), imp.texte.slice(0, 200));
+  await a.clic('Modifier'); await a.clic('Cocher Œuf');
+  // la fiche reste affichée derrière la fenêtre : on ne regarde que le formulaire
+  const formulaire = await page.evaluate(() => ({ texte: __t.texteCouche(), oeuf: [...__t.couche().querySelectorAll('[role=checkbox][aria-checked=true]')].some(b => b.innerText.trim() === 'Œuf') }));
+  check('formulaire : « Cocher » ajoute l\'allergène et retire l\'alerte', formulaire.oeuf && !formulaire.texte.includes('peut-être oublié'), JSON.stringify(formulaire));
+  await a.clic('Annuler'); await a.clic('Retour');
+  await a.onglet('Fiche Recette'); await a.clic('DESSERT TEST');
+  check('fiche recette : fiche liée incomplète et élément écrit à la main', await a.attend('Allergènes peut-être oubliés') && await a.voit('d\'après « MOELLEUX TEST »') && await a.voit('d\'après « Amandes torréfiées »'));
+  await a.clic('Retour'); await a.deconnexion();
+  await a.connexion('Cuisine', 'Hugo PETIT');
+  await a.onglet('Fiche Technique'); await a.clic('MOELLEUX TEST');
+  check('cuisine : pas d\'alerte (réservée aux admins)', await a.attend('OEUFS ENTIERS') && !(await a.voit('peut-être oublié')));
+});
+
 scenario('Fiche allergènes', { anciensMenus: true, ficheImprimee: true }, async (a, page, base) => {
   // un plat servi seulement au Lunch, au nom long sans nom court : section Lunch, premier élément du nom ; la tarte a un nom court
   base.db.fiches_recette.push({ id: 'r5', nom: 'SOUPE DU JOUR, CROÛTONS, HERBES', statut: 'lunch', allergenes: 'Gluten', sous_recettes: [], photo: null });
@@ -465,6 +488,10 @@ scenario('Fiche allergènes', { anciensMenus: true, ficheImprimee: true }, async
   check('fiche allergènes : impression de la feuille seule', imp.n === 1 && imp.texte.includes('mollusque') && imp.texte.includes('tarte au citron') && !imp.texte.includes('fiche allergènes') && !imp.texte.includes('à réimprimer') && !imp.texte.includes('les menus'), imp.texte.slice(0, 200));
   const a4 = await a.feuilleA4();
   check('fiche allergènes : 1 page A4 en paysage, marge haute de 4 cm', a4.pages === 1 && a4.paysage && a4.margeHaute === '40mm', JSON.stringify(a4));
+  check('après l\'impression : « bien sortie ? »', await a.attend('bien sortie de l\'imprimante'));
+  await a.clic('Pas encore'); await sleep(300);
+  check('impression annulée : rien de noté, l\'alerte reste', a.ecritures('allergenes_imprimes', 'POST').length === 0 && await a.voit('À réimprimer'));
+  await a.imprime('Imprimer'); await a.clic('Oui, elle est imprimée');
   const ecrit = await a.attendEcriture('allergenes_imprimes', 'POST');
   check('impression retenue : plats et allergènes tels qu\'imprimés', ecrit && ecrit.corps.menu_id === 'carte' && JSON.stringify(ecrit.corps.lignes.map(l => [l.nom, l.allergenes]))
     === JSON.stringify([['HOUMOUS BETTERAVE', ['Sésame']], ['CASSOLETTE DE SAINT-JACQUES', ['Céleri', 'Gluten', 'Lactose']], ['TARTE AU CITRON', ['Gluten', 'Lactose']], ['SOUPE DU JOUR', ['Gluten']]]), JSON.stringify(ecrit && ecrit.corps));
@@ -518,7 +545,7 @@ scenario('Fiche allergènes — cuisine', { ficheImprimee: true }, async (a) => 
   await a.onglet('Menus');
   check('cuisine : voit « À réimprimer »', await a.attend('À réimprimer'));
   await a.clic('Voir la fiche allergènes');
-  await a.imprime('Imprimer');
+  await a.imprime('Imprimer'); await a.clic('Oui, elle est imprimée');
   check('cuisine : sa réimpression solde l\'alerte', !!(await a.attendEcriture('allergenes_imprimes', 'POST')) && await a.attendPlus('À réimprimer'));
 });
 

@@ -11,6 +11,8 @@ import { useNotifier } from '../../ui/Notifications';
 import { Puces } from '../../ui/Puces';
 import { Selecteur, enOptions } from '../../ui/Selecteur';
 import { useReordonner } from '../../ui/useReordonner';
+import { AlerteOublis } from '../../ui/AlerteOublis';
+import { oublisFiche } from '../../domain/allergenesOublies';
 
 // Lignes en cours de saisie ; `cle` = identité stable pour React pendant qu'on réordonne.
 interface LigneIngredient { cle: number; nom: string; ficheId: string; lie: boolean; quantite: string; unite: string; brut: boolean; net: string }
@@ -44,6 +46,12 @@ export function FicheFormulaire({ fiche, onFermer }: { fiche: Fiche | null; onFe
 
   const changerIng = (c: number, p: Partial<LigneIngredient>) => { setIngredients(l => l.map(x => (x.cle === c ? { ...x, ...p } : x))); };
   const focusSiNouveau = (c: number) => (el: HTMLInputElement | null) => { if (el && dernierAjout.current === c) { el.focus(); dernierAjout.current = null; } };
+
+  // relu à chaque frappe : les ingrédients tels qu'ils sont saisis, fiches liées comprises
+  const oublis = oublisFiche({
+    id: fiche?.id ?? '', allergenes,
+    ingredients: ingredients.map(l => ({ nom: l.lie ? '' : l.nom, quantite: l.quantite, unite: l.unite, ...(l.lie && l.ficheId ? { ficheId: l.ficheId } : {}) })),
+  }, fiches);
 
   const enregistrer = async () => {
     const n = nom.trim().toUpperCase();
@@ -113,7 +121,9 @@ export function FicheFormulaire({ fiche, onFermer }: { fiche: Fiche | null; onFe
           <button type="button" className="btn-ar" style={{ marginTop: '0.4rem' }} onClick={() => { setConds(l => [...l, { cle: cle(), type: '', quantite: '' }]); }}><Icone nom="plus" />Ajouter un conditionnement</button>
         </div>
       </div>
-      <div className="fg2"><span className="fl">Allergènes</span><Puces choix={ALLERGENES} selection={allergenes} onChange={setAllergenes} /></div>
+      <div className="fg2"><span className="fl">Allergènes</span><Puces choix={ALLERGENES} selection={allergenes} onChange={setAllergenes} />
+        <AlerteOublis oublis={oublis} aide="D'après les noms des ingrédients : à vérifier." onCocher={a => { setAllergenes(l => ALLERGENES.filter(x => x === a || l.includes(x))); }} />
+      </div>
 
       <div className="fsect">Ingrédients</div>
       <div className="il">

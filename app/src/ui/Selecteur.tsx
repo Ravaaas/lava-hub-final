@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { useEchap } from './Fenetre';
 import { Icone } from './Icone';
+import { contient } from '../domain/texte';
 
 export type OptionSelecteur = { valeur: string; libelle: string; /** titre de section affiché avant la 1re option d'un groupe */ groupe?: string };
 
@@ -17,8 +18,7 @@ export function Selecteur({ id, libelle, options, valeur, onChange, vide, classN
   const bouton = useRef<HTMLButtonElement>(null);
   const liste = vide !== undefined ? [{ valeur: '', libelle: vide }, ...options] : options;
   const choisi = liste.find(o => o.valeur === valeur);
-  const f = filtre.trim().toLowerCase();
-  const visibles = f ? liste.filter(o => o.libelle.toLowerCase().includes(f)) : liste;
+  const visibles = filtre.trim() ? liste.filter(o => contient(o.libelle, filtre)) : liste;
 
   const fermer = (rendreFocus = true) => { setOuvert(false); setFiltre(''); if (rendreFocus) bouton.current?.focus(); };
   useEchap(fermer, ouvert);

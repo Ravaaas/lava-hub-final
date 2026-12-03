@@ -1,4 +1,5 @@
 // Petites règles de texte partagées.
+import { norm } from '../../../supabase/functions/recap-groupes/aliments';
 
 /** « Crème Brûlée » → « CREME BRULEE » : comparaison sans accents ni casse (doublons de fiches). */
 export function normNom(s: string): string {
@@ -15,8 +16,8 @@ export const pluriel = (n: number, mot: string, motPluriel = mot + 's'): string 
 /** Comparaison alphabétique française, sans tenir compte de la casse ni des accents. */
 export const compareFr = (a: string, b: string): number => a.localeCompare(b, 'fr', { sensitivity: 'base' });
 
-/** Contient, sans tenir compte de la casse (recherches). */
-export const contient = (texte: string, q: string): boolean => texte.toLowerCase().includes(q.trim().toLowerCase());
+/** Contient, pour les recherches : sans tenir compte des accents, de la casse, de œ, des tirets ni du type d'apostrophe. */
+export const contient = (texte: string, q: string): boolean => norm(texte).includes(norm(q));
 
 /** « 14:05 » → « 14h05 » (toute heure au milieu d'un texte). */
 export const heureFr = (s: string): string => s.replace(/\b(\d{1,2}):(\d{2})\b/g, '$1h$2');

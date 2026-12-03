@@ -52,6 +52,12 @@ export function Menus() {
     if (await confirmer('Noter la fiche allergènes de la carte comme réimprimée ? Fais-le seulement si la fiche affichée est bien la nouvelle.', 'Marquer comme imprimée')) await marquerImprimee(false);
   })();
 
+  /** L'impression du navigateur ne dit pas si la feuille est sortie ou si elle a été annulée : on le demande avant de retirer l'alerte. */
+  const imprimerFiche = async () => {
+    window.print();
+    if (await confirmer("La fiche allergènes est-elle bien sortie de l'imprimante ?", 'Oui, elle est imprimée', 'Pas encore')) await marquerImprimee(true);
+  };
+
   const creerMenusDeDepart = () => enregistrer(
     MENUS_DE_DEPART.map(m => ({ id: crypto.randomUUID(), nom: m.nom, services: m.temps.map(nom => ({ nom, plats: [] })) })), 'création menus', 'menus');
 
@@ -75,7 +81,7 @@ export function Menus() {
       {vue === 'allergenes' ? (
         <>
           <div className="menu-actions">
-            <button type="button" className="btn btn-g btn-sm" onClick={() => { window.print(); void marquerImprimee(true); }}><Icone nom="printer" />Imprimer</button>
+            <button type="button" className="btn btn-g btn-sm" onClick={() => void imprimerFiche()}><Icone nom="printer" />Imprimer</button>
           </div>
           <FeuilleAllergenes etat={fiche} />
         </>

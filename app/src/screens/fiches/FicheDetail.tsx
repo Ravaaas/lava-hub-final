@@ -9,6 +9,8 @@ import { PleinEcran } from '../../ui/Fenetre';
 import { Icone } from '../../ui/Icone';
 import { useNotifier } from '../../ui/Notifications';
 import { useConfirmer } from '../../ui/Confirmation';
+import { AlerteOublis } from '../../ui/AlerteOublis';
+import { oublisFiche } from '../../domain/allergenesOublies';
 
 const Badge = ({ texte }: { texte: string }) => (
   <span style={{ display: 'inline-block', marginLeft: 6, fontSize: 11, background: '#FBE8E7', color: '#B5433C', padding: '2px 6px', borderRadius: 10, fontWeight: 700, letterSpacing: '0.06em', verticalAlign: 'middle', border: '1px solid #E8C4C2' }}>{texte}</span>
@@ -89,6 +91,7 @@ export function FicheDetail({ fiche: f, voisines, onOuvrir, onFermer, onModifier
         </div>
       )}
     </>}>
+      {admin && <AlerteOublis oublis={oublisFiche(f, fiches)} aide="À vérifier, puis cocher avec « Modifier »." />}
       <div className="fdoc">
         <div className="fdoc-hdr"><div className="fdoc-sur">Fiche technique</div><div className="fdoc-nom">{f.nom}</div>
           {f.categorie && <div className="fdoc-cles"><span>{f.categorie}</span></div>}

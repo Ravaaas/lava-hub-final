@@ -10,6 +10,8 @@ import { Icone } from '../../ui/Icone';
 import { useNotifier } from '../../ui/Notifications';
 import { useConfirmer } from '../../ui/Confirmation';
 import { Etiquettes } from '../../ui/Puces';
+import { AlerteOublis } from '../../ui/AlerteOublis';
+import { oublisFicheRecette } from '../../domain/allergenesOublies';
 
 export function FRDetail({ fr, onFermer, onModifier }: { fr: FicheRecette; onFermer: () => void; onModifier: () => void }) {
   const { fiches, photo, chargerPhotoDe, recharger, journal, setSynchro } = useDonnees();
@@ -48,6 +50,7 @@ export function FRDetail({ fr, onFermer, onModifier }: { fr: FicheRecette; onFer
         <button type="button" className="btn btn-d btn-sm" onClick={() => void supprimer()}>Supprimer</button>
       </div>
     )}>
+      {admin && <AlerteOublis oublis={oublisFicheRecette(fr, fiches)} aide="À vérifier : cocher sur la fiche technique citée, ou créer une fiche technique pour un élément écrit à la main." />}
       <div className="fdoc">
         <div className="fdoc-hdr">
           <div className="fdoc-sur">Fiche recette</div>
