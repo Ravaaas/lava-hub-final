@@ -4,7 +4,11 @@
 // ne modifie et ne supprime jamais rien chez Yokitup. Elle ne touche pas non plus aux fiches recette du Hub :
 // l'admin compare puis reprend les grammages lui-même (Config > Yokitup).
 //
-// Fichiers à déployer ensemble : index.ts et couts.ts.
+// Allergènes : ceux des produits achetés viennent de Yokitup, ceux des recettes et sous-recettes sont recalculés à partir
+// de leurs ingrédients (allergenes.ts), rangés dans les ingrédients de yokitup_recettes et dans yokitup_allergenes
+// (une ligne par recette Yokitup, comparée aux fiches techniques du Hub dans Config > Yokitup).
+//
+// Fichiers à déployer ensemble : index.ts, couts.ts et allergenes.ts.
 // À déployer une seule fois : Supabase > Edge Functions > Deploy a new function > "Via Editor", nom : yokitup.
 // Laisser "Verify JWT" activé. SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
 // Secret à créer par le propriétaire (Supabase > Edge Functions > Secrets) :
@@ -16,7 +20,8 @@
 //   lecture de la nuit (pg_cron)                              { auto: true } + en-tête x-cron-token (jeton de la table perso_cron)
 // Réponse (toujours HTTP 200) : { ok: true, recettes } ou { ok: false, message }.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
-import { calculateurCouts, coutsDesStocks, lignesParRecette, lireLigneRecette, lireProduit, lireUnite, prixDesFournisseurs } from "./couts.ts";
+import { calculateurCouts, coutsDesStocks, lignesParRecette, lireLigneRecette, lireProduit, lireUnite, prixDesFournisseurs, type LigneRecetteYk } from "./couts.ts";
+import { calculateurAllergenes, lirePresence, type Presence } from "./allergenes.ts";
 
 const OWNER = "alexandre.ravasio@outlook.com";
 const API = "https://api.yokitup.com";
@@ -106,11 +111,20 @@ async function synchroniser(cle: string) {
   const ingredients = await lireParIds(cle, "/recipe_ingredients", "recipe_product_ids", recettes.map(r => s(r.id)));
   const lignesUnites = await lire(cle, "/measurement_units");
   const unites = new Map(lignesUnites.map(u => [s(u.id), s(u.name)]));
-  const idsIngr = new Set(ingredients.map(i => s(i.ingredient_product_id)));
-  const allergenes = new Map((await lire(cle, "/allergens")).map(a => [s(a.id), s(a.name)]));
-  const presences = (await lire(cle, "/product_allergens")).filter(x => idsIngr.has(s(x.product_id)));
-  const allergenesDe = (pid: string, niveau: string) =>
-    presences.filter(x => s(x.product_id) === pid && s(x.severity) === niveau).map(x => allergenes.get(s(x.allergen_id)) || "").filter(Boolean);
+  // Lignes de toutes les recettes, sous-recettes comprises (coûts et allergènes des sous-recettes).
+  // Une erreur ici n'empêche pas la copie : on garde alors les seules lignes des recettes étiquetées.
+  const toutes = await lireToutesLesLignes(cle, produits, ingredients).catch(() => ingredients.map(lireLigneRecette));
+  // Allergènes : une erreur ici n'empêche pas la copie des recettes (ingrédients alors sans allergènes).
+  let allergenesDe: (id: string) => { allergenes: string[]; traces: string[] } = () => ({ allergenes: [], traces: [] });
+  let messageAllergenes = "", presencesLues = 0;
+  try {
+    const presences = await lirePresences(cle);
+    presencesLues = presences.length;
+    const ingredientsDe = new Map([...lignesParRecette(toutes)].map(([r, l]) => [r, l.map(x => x.ingredient)]));
+    allergenesDe = calculateurAllergenes(presences, ingredientsDe);
+  } catch (e) {
+    messageAllergenes = "allergènes non lus : " + (e instanceof Error ? e.message : String(e));
+  }
 
   const lu = new Date().toISOString();
   const lignes = recettes.map(r => {
@@ -121,7 +135,7 @@ async function synchroniser(cle: string) {
         const pid = s(i.ingredient_product_id), p = produits.get(pid);
         return {
           id: pid, nom: s(p?.name) || s(i.name), quantite: s(i.quantity), unite: unites.get(s(i.measurement_unit_id)) || "",
-          sous_recette: s(p?.type) === "recipe", allergenes: allergenesDe(pid, "contains"), traces: allergenesDe(pid, "may_contain"),
+          sous_recette: s(p?.type) === "recipe", ...allergenesDe(pid),
         };
       }),
     };
@@ -134,24 +148,29 @@ async function synchroniser(cle: string) {
   // Coûts matière (onglet Ratio) : une erreur ici n'empêche pas la copie des recettes d'être à jour.
   let couts = 0, messageCouts = "";
   try {
-    couts = await enregistrerCouts(cle, lignes.map(l => l.id), produits, ingredients, lignesUnites, lu);
+    couts = await enregistrerCouts(cle, lignes.map(l => l.id), produits, toutes, lignesUnites, lu);
   } catch (e) {
     messageCouts = "coûts non lus : " + (e instanceof Error ? e.message : String(e));
   }
+  // Allergènes de chaque recette active de Yokitup (sous-recettes comprises), pour la comparaison avec les fiches techniques.
+  let recettesAllergenes = 0;
+  if (!messageAllergenes && presencesLues) {
+    try { recettesAllergenes = await enregistrerAllergenes(produits, allergenesDe, lu); }
+    catch (e) { messageAllergenes = "allergènes non enregistrés : " + (e instanceof Error ? e.message : String(e)); }
+  } else if (!messageAllergenes) messageAllergenes = "aucun allergène lu dans Yokitup";
   const garder = lignes.map(l => l.id);
   const { data: anciennes } = await admin.from("yokitup_recettes").select("id");
   const aEffacer = (anciennes || []).map(a => a.id as string).filter(id => !garder.includes(id));
   if (aEffacer.length) await admin.from("yokitup_recettes").delete().in("id", aEffacer);
-  return { recettes: lignes.length, plats: new Set(lignes.map(l => l.plat)).size, effacees: aEffacer.length, couts, messageCouts };
+  return { recettes: lignes.length, plats: new Set(lignes.map(l => l.plat)).size, effacees: aEffacer.length, couts, messageCouts, recettesAllergenes, messageAllergenes };
 }
 
-/** Coût de chaque recette lue, recalculé comme Yokitup (sous-recettes comprises), rangé dans yokitup_couts. Renvoie le nombre de recettes chiffrées. */
-async function enregistrerCouts(cle: string, ids: string[], produits: Map<string, Ligne>, ingredients: Ligne[], lignesUnites: Ligne[], lu: string): Promise<number> {
-  // Lignes de toutes les recettes (sous-recettes comprises) : la liste complète d'abord, sinon recette par recette.
+/** Lignes de toutes les recettes (sous-recettes comprises) : la liste complète d'abord, sinon recette par recette,
+ *  puis les sous-recettes dont les lignes manquent encore (liste tronquée ou refusée), lues une par une. */
+async function lireToutesLesLignes(cle: string, produits: Map<string, Ligne>, ingredients: Ligne[]): Promise<LigneRecetteYk[]> {
   let toutes = (await lire(cle, "/recipe_ingredients")).map(lireLigneRecette);
   if (!toutes.length) toutes = ingredients.map(lireLigneRecette);
   const connues = new Set(toutes.map(l => l.recette));
-  // sous-recettes dont les lignes manquent encore (liste complète tronquée ou refusée) : lues une par une
   for (let tour = 0; tour < 10; tour++) {
     const aLire = [...new Set(toutes.map(l => l.ingredient))].filter(id => s(produits.get(id)?.type) === "recipe" && !connues.has(id));
     if (!aLire.length) break;
@@ -159,6 +178,37 @@ async function enregistrerCouts(cle: string, ids: string[], produits: Map<string
     aLire.forEach(id => connues.add(id));
     toutes = toutes.concat(lues);
   }
+  return toutes;
+}
+
+/** Allergènes déclarés dans Yokitup (produits achetés) : la liste complète, sinon allergène par allergène
+ *  (Yokitup ne filtre que sur une valeur à la fois). */
+async function lirePresences(cle: string): Promise<Presence[]> {
+  const noms = new Map((await lire(cle, "/allergens")).map(a => [s(a.id), s(a.name)]));
+  if (!noms.size) throw new Error("liste des allergènes vide");
+  let lignes = await lire(cle, "/product_allergens");
+  if (!lignes.length) lignes = await lireParIds(cle, "/product_allergens", "allergen_ids", [...noms.keys()]);
+  return lignes.map(x => lirePresence(x, noms)).filter((p): p is Presence => !!p);
+}
+
+/** Une ligne par recette active de Yokitup dans yokitup_allergenes ; les recettes disparues sont effacées. Renvoie le nombre de recettes. */
+async function enregistrerAllergenes(produits: Map<string, Ligne>, allergenesDe: (id: string) => { allergenes: string[]; traces: string[] }, lu: string): Promise<number> {
+  const lignes = [...produits.values()].filter(p => s(p.type) === "recipe" && s(p.status) === "active")
+    .map(p => ({ id: s(p.id), nom: s(p.name), ...allergenesDe(s(p.id)), lu_le: lu }));
+  if (!lignes.length) return 0;
+  for (let i = 0; i < lignes.length; i += 500) {
+    const { error } = await admin.from("yokitup_allergenes").upsert(lignes.slice(i, i + 500));
+    if (error) throw new Error(error.message);
+  }
+  const garder = new Set(lignes.map(l => l.id));
+  const { data: anciennes } = await admin.from("yokitup_allergenes").select("id");
+  const aEffacer = (anciennes || []).map(a => a.id as string).filter(id => !garder.has(id));
+  if (aEffacer.length) await admin.from("yokitup_allergenes").delete().in("id", aEffacer);
+  return lignes.length;
+}
+
+/** Coût de chaque recette lue, recalculé comme Yokitup (sous-recettes comprises), rangé dans yokitup_couts. Renvoie le nombre de recettes chiffrées. */
+async function enregistrerCouts(cle: string, ids: string[], produits: Map<string, Ligne>, toutes: LigneRecetteYk[], lignesUnites: Ligne[], lu: string): Promise<number> {
   const calcul = calculateurCouts({
     produits: new Map([...produits].map(([id, p]) => [id, lireProduit(p)])),
     unites: new Map(lignesUnites.map(u => [s(u.id), lireUnite(u)])),
@@ -191,10 +241,10 @@ Deno.serve(async (req) => {
     if (!cle) return reply({ ok: false, message: "Clé Yokitup absente : à coller dans Supabase > Edge Functions > Secrets (YOKITUP_API_KEY)" });
 
     const r = await synchroniser(cle);
-    const message = `${r.plats} plats · ${r.messageCouts || `${r.couts} coûts`}`;
+    const message = `${r.plats} plats · ${r.messageCouts || `${r.couts} coûts`} · ${r.messageAllergenes || `allergènes de ${r.recettesAllergenes} recettes`}`;
     await admin.from("yokitup_synchros").insert({ par, recettes: r.recettes, ok: true, message });
     await admin.from("audit_log").insert({ ts: Date.now(), action: "lecture Yokitup", fiche_nom: "Yokitup", profil: par,
-      detail: [`${r.recettes} recettes lues (${r.plats} plats)`, r.messageCouts || `${r.couts} coûts calculés`, ...(r.effacees ? [`${r.effacees} recette(s) retirée(s) de Yokitup`] : [])] });
+      detail: [`${r.recettes} recettes lues (${r.plats} plats)`, r.messageCouts || `${r.couts} coûts calculés`, r.messageAllergenes || `allergènes de ${r.recettesAllergenes} recettes`, ...(r.effacees ? [`${r.effacees} recette(s) retirée(s) de Yokitup`] : [])] });
     return reply({ ok: true, recettes: r.recettes, plats: r.plats, couts: r.couts, ...(r.messageCouts ? { avertissement: r.messageCouts } : {}) });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

@@ -772,6 +772,9 @@ scenario('Yokitup', {}, async (a, page, base) => {
   let m = await a.marque();
   await a.clic('Mettre à jour depuis Yokitup');
   check('lecture Yokitup : recettes lues, aucune fiche modifiée', await a.notif(m, /3 recettes lues dans yokitup/i) && a.ecritures('fonction yokitup').length === 1 && !a.ecritures('fiches_recette').length);
+  check('allergènes : seule la fiche technique qui diffère de Yokitup est signalée, rien n\'est modifié', await a.attend('Allergènes différents de Yokitup (1)')
+    && await a.voit('Manque dans le Hub : Gluten') && await a.voit('Absent de Yokitup : Céleri') && await a.voit('Hub : Lactose, Céleri · Yokitup : Gluten, Lactose')
+    && !(await a.voit('CROUSTILLANT SARRASIN')) && !a.ecritures('fiches').length);
   check('plats regroupés (Carte, Menu) et fiches proposées', await a.attend('CASSOLETTE ST JACQUES') && await a.voit('Carte, Menu')
     && await a.voit('Proposé : CASSOLETTE DE SAINT-JACQUES') && await a.voit('Proposé : TARTE AU CITRON'));
   await a.clicLigne('CASSOLETTE ST JACQUES', 'Relier');

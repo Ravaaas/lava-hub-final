@@ -109,6 +109,8 @@ export interface Database {
       perso_recaps: Table<{ semaine: string; envoye_le: string; destinataire: string }, 'semaine'>;
       // Yokitup (supabase/sql/yokitup.sql) : copie des recettes remplie par la fonction « yokitup », liens posés par l'admin.
       yokitup_recettes: Table<{ id: string; nom: string; plat: string; version: string; etiquettes: string[]; ingredients: Json; lu_le: string }, 'id' | 'nom' | 'plat'>;
+      // Allergènes des recettes Yokitup, sous-recettes comprises (supabase/sql/yokitup-allergenes.sql) : remplie par la fonction « yokitup ».
+      yokitup_allergenes: Table<{ id: string; nom: string; allergenes: string[]; traces: string[]; lu_le: string }, 'id' | 'nom'>;
       yokitup_liens: Table<{ plat: string; fiche_recette_id: string; relie_par: string | null; relie_le: string }, 'plat' | 'fiche_recette_id'>;
       // Ratio (supabase/sql/ratio.sql) : admin seulement, lecture comprise. Coûts calculés par la fonction « yokitup ».
       yokitup_couts: Table<{ recette_id: string; cout: number | null; manquants: string[]; lu_le: string }, 'recette_id'>;

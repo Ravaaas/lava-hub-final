@@ -3,6 +3,7 @@
 import { supabase } from '../lib/supabase';
 import type { Element } from '../domain/types';
 import type { IngredientYk, RecetteYk } from '../domain/yokitup';
+import type { AllergenesYk } from '../domain/allergenesYokitup';
 import { ecrireElement } from './fichesRecette';
 import { objet, tableau, texte, textes, versJson } from './lecture';
 import { prudent, verifier, type Resultat } from './resultat';
@@ -16,20 +17,24 @@ export interface DonneesYokitup {
   recettes: RecetteYk[];
   /** plat Yokitup → id de la fiche recette */
   liens: Map<string, string>;
+  /** Allergènes de chaque recette Yokitup (sous-recettes comprises), comparés aux fiches techniques. */
+  allergenes: AllergenesYk[];
   /** Dernière lecture (admin seulement ; null sinon ou si aucune). */
   derniere: { le: string; par: string; recettes: number; ok: boolean; message: string } | null;
 }
 
 export async function chargerYokitup(): Promise<DonneesYokitup> {
-  const [r, l, s] = await Promise.all([
+  const [r, l, s, a] = await Promise.all([
     supabase.from('yokitup_recettes').select('id,nom,plat,version,etiquettes,ingredients').order('nom'),
     supabase.from('yokitup_liens').select('plat,fiche_recette_id'),
     supabase.from('yokitup_synchros').select('le,par,recettes,ok,message').order('le', { ascending: false }).limit(1),
+    supabase.from('yokitup_allergenes').select('id,nom,allergenes,traces'),
   ]);
   const d = s.data?.[0];
   return {
     recettes: (r.data ?? []).map(x => ({ id: x.id, nom: x.nom, plat: x.plat, version: texte(x.version), etiquettes: textes(x.etiquettes), ingredients: tableau(x.ingredients).map(lireIngredient) })),
     liens: new Map((l.data ?? []).map(x => [x.plat, x.fiche_recette_id])),
+    allergenes: (a.data ?? []).map(x => ({ id: texte(x.id), nom: texte(x.nom), allergenes: textes(x.allergenes), traces: textes(x.traces) })),
     derniere: d ? { le: d.le, par: d.par ?? '', recettes: d.recettes, ok: d.ok, message: d.message ?? '' } : null,
   };
 }
