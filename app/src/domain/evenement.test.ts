@@ -15,15 +15,19 @@ const niveaux: Niveau[] = [
 ];
 
 describe('fiche de fonction', () => {
-  it('total d\'un élément : unités converties, illisible ou vide signalé', () => {
-    expect(totalElement('100G', 40)).toBe('4 kg');
-    expect(totalElement('20 gr', 40)).toBe('800 g');
-    expect(totalElement('0,5G', 3)).toBe('1,5 g');
-    expect(totalElement('1PCE', 40)).toBe('40 pce');
-    expect(totalElement('5 cl', 40)).toBe('2 L');
-    expect(totalElement('110', 4)).toBe('440');
-    expect(totalElement('3 FEUILLES', 10)).toBe('30 FEUILLES');
-    expect(totalElement('1PCE (60G)', 4)).toBe('4 × 1PCE (60G)');
+  it('total d\'un élément : marge de 10 % arrondie au-dessus, unités converties, illisible ou vide signalé', () => {
+    expect(totalElement('100G', 40)).toBe('4,4 kg');
+    expect(totalElement('60G', 24)).toBe('1,59 kg');
+    expect(totalElement('20 gr', 40)).toBe('880 g');
+    expect(totalElement('100G', 10)).toBe('1,1 kg');
+    expect(totalElement('0,5G', 3)).toBe('2 g');
+    expect(totalElement('1PCE', 24)).toBe('27 pce');
+    expect(totalElement('1PCE', 40)).toBe('44 pce');
+    expect(totalElement('5 cl', 40)).toBe('2,2 L');
+    expect(totalElement('0,2kg', 3)).toBe('0,66 kg');
+    expect(totalElement('110', 4)).toBe('484');
+    expect(totalElement('3 FEUILLES', 10)).toBe('33 FEUILLES');
+    expect(totalElement('1PCE (60G)', 4)).toBe('5 × 1PCE (60G)');
     expect(totalElement('pm', 4)).toBe('pm');
     expect(totalElement('', 4)).toBe('à définir');
     expect(totalElement('10G', null)).toBe('—');
@@ -33,13 +37,13 @@ describe('fiche de fonction', () => {
     const [v, g] = aEmporter(niveaux, frs, fiches, 40, 'carte');
     expect(v).toMatchObject({ nom: 'VOLAILLE', portions: 60, fiche: true, portionMenu: false });
     expect(v?.elements).toEqual([
-      { nom: 'SAUCE POULETTE', parPortion: '20G', total: '1,2 kg' },
-      { nom: 'Cuisse', parPortion: '100g', total: '6 kg' },
-      { nom: 'Pain', parPortion: '1PCE', total: '60 pce' },
+      { nom: 'SAUCE POULETTE', parPortion: '20G', total: '1,32 kg' },
+      { nom: 'Cuisse', parPortion: '100g', total: '6,6 kg' },
+      { nom: 'Pain', parPortion: '1PCE', total: '66 pce' },
       { nom: 'Herbes', parPortion: '', total: 'à définir' },
     ]);
     expect(g).toMatchObject({ nom: 'Gougères', portions: 80, fiche: false, elements: [] });
-    expect(aEmporter(niveaux, frs, fiches, 40, 'menu')[0]).toMatchObject({ portionMenu: true, elements: expect.arrayContaining([{ nom: 'SAUCE POULETTE', parPortion: '15G', total: '900 g' }]) as unknown });
+    expect(aEmporter(niveaux, frs, fiches, 40, 'menu')[0]).toMatchObject({ portionMenu: true, elements: expect.arrayContaining([{ nom: 'SAUCE POULETTE', parPortion: '15G', total: '990 g' }]) as unknown });
     expect([portionDuMenu(undefined), portionDuMenu({ nom: 'Carte du soir' }), portionDuMenu({ nom: '3 temps' })]).toEqual(['carte', 'carte', 'menu']);
     expect(lignesMateriel('- 2 plaques\n\n• 40 assiettes\n  Glacière ')).toEqual(['2 plaques', '40 assiettes', 'Glacière']);
   });

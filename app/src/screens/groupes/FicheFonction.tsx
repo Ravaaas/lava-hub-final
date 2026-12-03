@@ -1,9 +1,9 @@
 import { Fragment } from 'react';
 import type { Groupe, Niveau } from '../../domain/types';
-import { aEmporter, lignesMateriel, portionDuMenu } from '../../domain/evenement';
+import { aEmporter, LIGNES_VIERGES, lignesMateriel, portionDuMenu } from '../../domain/evenement';
 import { useDonnees } from '../../etat/Donnees';
 
-/** Fiche de fonction d'un événement extérieur : plat par plat, les éléments à emporter à cocher, puis le matériel. */
+/** Fiche de fonction d'un événement extérieur : plat par plat, les éléments à emporter à cocher (lignes à remplir s'il n'y en a pas), puis le matériel. */
 export function FicheFonction({ groupe: g, niveaux }: { groupe: Groupe; niveaux: readonly Niveau[] }) {
   const { menus, fichesRecette, fiches } = useDonnees();
   const plats = aEmporter(niveaux, fichesRecette, fiches, g.pax, portionDuMenu(menus.find(m => m.id === g.menu_id)));
@@ -16,12 +16,13 @@ export function FicheFonction({ groupe: g, niveaux }: { groupe: Groupe; niveaux:
         <Fragment key={i}>
           <div className="fdoc-ptitle fdoc-niv fdoc-plat"><span>{p.portions === null ? p.nom : `${p.portions} × ${p.nom}`}</span>
             <span className="fdoc-total">{[p.portions === null ? 'portions à préciser' : p.portions > 1 ? 'portions' : 'portion', p.portionMenu ? 'portion menu' : ''].filter(Boolean).join(' · ')}</span></div>
-          {p.elements.length ? (
-            <table className="fdoc-table fdoc-emporter">
-              <thead><tr><th>À emporter</th><th>Par portion</th><th>Total</th><th><span className="sr-only">Chargé</span></th></tr></thead>
-              <tbody>{p.elements.map((e, k) => <tr key={k}><td>{e.nom}</td><td>{e.parPortion || '—'}</td><td>{e.total}</td><td>{caseVide}</td></tr>)}</tbody>
-            </table>
-          ) : <div className="fdoc-notes">{p.fiche ? 'La fiche recette ne liste aucun élément.' : 'Plat sans fiche recette : lister ses éléments dans le matériel ou les notes.'}</div>}
+          <table className={p.elements.length ? 'fdoc-table fdoc-emporter' : 'fdoc-table fdoc-emporter fdoc-vierge'}>
+            <thead><tr><th>À emporter</th><th>Par portion</th><th>Total + 10 %</th><th><span className="sr-only">Chargé</span></th></tr></thead>
+            <tbody>{p.elements.length
+              ? p.elements.map((e, k) => <tr key={k}><td>{e.nom}</td><td>{e.parPortion || '—'}</td><td>{e.total}</td><td>{caseVide}</td></tr>)
+              // plat sans éléments : lignes vides, remplies à la main sur la feuille imprimée
+              : Array.from({ length: LIGNES_VIERGES }, (_, k) => <tr key={k}><td /><td /><td /><td>{caseVide}</td></tr>)}</tbody>
+          </table>
         </Fragment>
       ))}
       <div className="fdoc-ptitle">Matériel à prévoir</div>
