@@ -375,6 +375,8 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .fdoc-case{display:inline-block;width:0.9rem;height:0.9rem;border:1.5px solid #8A7A7A;border-radius:3px;flex:none;vertical-align:middle}
 .fdoc-materiel{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:0.45rem 1.5rem}
 .fdoc-materiel li{display:flex;align-items:center;gap:0.6rem;font-size:0.9375rem;color:#221818}
+.fdoc-materiel li.fdoc-ligne{align-items:flex-end;min-height:2.2rem}
+.fdoc-materiel li.fdoc-ligne span:last-child{flex:1;border-bottom:1px solid #CDB9B9}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fdoc-steps{display:flex;flex-direction:column;border:1px solid #E0D0D0}
 .fdoc-step{display:flex;align-items:stretch;border-bottom:1px solid #E0D0D0}
@@ -750,6 +752,7 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-case{width:3.2mm;height:3.2mm}
   .fdoc-materiel{grid-template-columns:1fr 1fr;gap:1mm 6mm}
   .fdoc-materiel li{font-size:9pt;break-inside:avoid}
+  .fdoc-materiel li.fdoc-ligne{min-height:7mm}
   .fdoc-brouillon{margin:2mm 0 0;padding:0.8mm 2.5mm;font-size:7.5pt;border-radius:1.5mm}
   .alerte-menu{margin:0 0 2.5mm;padding:1.5mm 3mm;border-radius:2mm;font-size:8.5pt;line-height:1.35;break-inside:avoid}
   .alerte-menu-titre{font-size:7.5pt;margin-bottom:0.8mm}

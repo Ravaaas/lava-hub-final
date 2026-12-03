@@ -2,7 +2,7 @@
 // avec la même marge haute de 4 cm (papier à en-tête) et les mêmes marges de 14 mm sur les côtés.
 // Polices standard Helvetica : les caractères hors alphabet latin (émojis…) sont retirés.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "npm:pdf-lib@1.17.1";
-import { LIGNES_VIERGES, type FicheGroupe } from "./domaine.ts";
+import { LIGNES_MATERIEL, LIGNES_VIERGES, type FicheGroupe } from "./domaine.ts";
 
 const hex = (h: string): RGB => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 const RED = hex("#B5433C"), INK = hex("#221818"), MUTE = hex("#6B5C5C"), LINE = hex("#E3CFCF"), ZEBRA = hex("#F5ECEC"), WHITE = hex("#FFFFFF"),
@@ -175,7 +175,7 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
       y -= 8;
       nom.forEach((l, k) => { y -= 11.5; dessinerLigne(l, ML, y, 9, RED); if (k === 0) droite(mention, MR, y, 7.5, B, MUTE); });
       y -= 5; trait(y, 0.7, LINE);
-      y -= 11; texte("À emporter", ML + 6, y, 7.5, B, MUTE); droite("Par portion", XP, y, 7.5, B, MUTE); droite("Total + 10 %", XTOT, y, 7.5, B, MUTE); y -= 4;
+      y -= 11; texte("À emporter", ML + 6, y, 7.5, B, MUTE); droite("Par portion", XP, y, 7.5, B, MUTE); droite("Total", XTOT, y, 7.5, B, MUTE); y -= 4;
       if (!p.elements.length) {
         const haut = y;
         for (let i = 0; i < LIGNES_VIERGES; i++) { y -= VIERGE; trait(y, 0.6, BOX_OK); caseVide(XC, y + 6); }
@@ -194,7 +194,6 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
       });
     }
     titre("Matériel à prévoir");
-    if (!g.materiel.length) { y -= 12; texte("Aucun matériel saisi.", ML, y, 9, R, MUTE); y -= 2; }
     const COL = (MR - ML) / 2;
     for (let i = 0; i < g.materiel.length; i += 2) {
       const paire = g.materiel.slice(i, i + 2).map((m) => couper(simple(m), COL - 22, 9));
@@ -202,6 +201,11 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
       place(h);
       paire.forEach((lignes, k) => { const x = ML + k * COL; let yy = y - 12; caseVide(x, yy - 0.5); for (const l of lignes) { dessinerLigne(l, x + 15, yy, 9, INK); yy -= 11.5; } });
       y -= h;
+    }
+    // lignes à remplir à la main
+    for (let i = 0; i < LIGNES_MATERIEL; i += 2) {
+      place(20); y -= 20;
+      for (const k of [0, 1]) { const x = ML + k * COL; caseVide(x, y + 3); trait(y + 3, 0.6, BOX_OK, x + 15, x + COL - 12); }
     }
   }
 

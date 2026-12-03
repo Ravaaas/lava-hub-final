@@ -365,6 +365,8 @@ const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace(
 const majore = (v: number, pas = 1): number => Math.ceil((v * 11 * pas) / 10 - 1e-9) / pas;
 /** Lignes laissées à remplir à la main sous un plat sans éléments. */
 export const LIGNES_VIERGES = 6;
+/** Lignes laissées sous le matériel saisi, pour en ajouter à la main (sur deux colonnes). */
+export const LIGNES_MATERIEL = 10;
 
 /** Total à emporter pour `n` portions, marge de 10 % comprise : « 100G » × 40 = « 4,4 kg ». Grammage vide = « à définir » ; illisible = « 44 × … ». */
 export function totalElement(grammage: string, n: number | null): string {
