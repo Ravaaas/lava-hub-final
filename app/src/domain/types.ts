@@ -75,6 +75,11 @@ export interface Groupe {
   pax: number;
   /** Enfants compris dans `pax` ; ils mangent le menu enfant. */
   enfants: number;
+  /** Événement hors du restaurant : la fiche devient la fiche de fonction des cuisiniers (pas de salle). */
+  exterieur: boolean;
+  lieu: string;
+  /** Matériel à prévoir pour un événement extérieur (texte libre, une ligne par objet). */
+  materiel: string;
   salle: string;
   menu_id: string | null;
   menu_nom: string | null;

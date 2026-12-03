@@ -40,12 +40,13 @@ export interface Niveau { nom: string; plats: PlatCompte[]; enfant?: boolean }
 export interface Profil { id?: string; nb: number; allergenes: string[]; regimes: string[]; enfant?: boolean }
 export interface Ingredient { nom: string; ficheId?: string }
 export interface Fiche { id: string; nom: string; ingredients: Ingredient[] }
-export type Element = { type: "fiche"; id: string } | { type: "libre"; texte: string };
+export type Element = ({ type: "fiche"; id: string } | { type: "libre"; texte: string }) & { grammage: string; grammageMenu?: string };
 export interface FicheRecette { id: string; nom: string; allergenes: string[]; elements: Element[] }
 export interface Service { nom: string; plats: Plat[] }
 export interface Menu { id: string; nom: string; services: Service[] }
 export interface Groupe {
   id: string; statut: "confirme" | "brouillon"; nom: string; date: string; heure: string; pax: number; enfants: number; salle: string;
+  exterieur: boolean; lieu: string; materiel: string;
   menu_id: string | null; menu_nom: string | null; niveaux: Niveau[]; profils: Profil[];
   allergenes: string[]; regimes: string[]; effectifs: Record<string, number>;
   notes: string; boissons: string; reglement: string; referent: string;
@@ -106,6 +107,7 @@ export function lireGroupe(l: Record<string, unknown>): Groupe {
   return {
     id: texte(l.id), statut: l.statut === "brouillon" ? "brouillon" : "confirme", nom: texte(l.nom), date: texte(l.date), heure: texte(l.heure),
     pax: typeof l.pax === "number" ? l.pax : Number(l.pax) || 0, enfants: typeof l.enfants === "number" && l.enfants > 0 ? l.enfants : 0, salle: texte(l.salle),
+    exterieur: l.exterieur === true, lieu: texte(l.lieu), materiel: texte(l.materiel),
     menu_id: texte(l.menu_id) || null, menu_nom: texte(l.menu_nom) || null,
     niveaux: lireNiveaux(l.niveaux, l.plats_sur_mesure), profils, ...resumeProfils(profils),
     notes: texte(l.notes), boissons: texte(l.boissons), reglement: texte(l.reglement), referent: texte(l.referent),
@@ -119,9 +121,10 @@ const lireIngredient = (v: unknown): Ingredient => {
 };
 export const lireFiche = (l: Record<string, unknown>): Fiche => ({ id: texte(l.id), nom: texte(l.nom), ingredients: tableau(l.ingredients).map(lireIngredient) });
 function lireElement(v: unknown): Element {
-  if (typeof v === "string") return { type: "fiche", id: v };
+  if (typeof v === "string") return { type: "fiche", id: v, grammage: "" };
   const o = objet(v);
-  return texte(o.id) ? { type: "fiche", id: texte(o.id) } : { type: "libre", texte: texte(o.text) };
+  const g = { grammage: texte(o.grammage), ...(texte(o.grammageMenu) ? { grammageMenu: texte(o.grammageMenu) } : {}) };
+  return texte(o.id) ? { type: "fiche", id: texte(o.id), ...g } : { type: "libre", texte: texte(o.text), ...g };
 }
 export const lireFicheRecette = (l: Record<string, unknown>): FicheRecette => ({
   id: texte(l.id), nom: texte(l.nom), allergenes: listeAllergenes(l.allergenes), elements: tableau(l.sous_recettes).map(lireElement),
@@ -182,13 +185,13 @@ export const libelleServis = (profils: readonly Profil[], r = SANS_REPERE): stri
 export const personnesDuPlat = (p: PlatCompte, profils: readonly Profil[]): Profil[] =>
   profils.filter((x) => x.id !== undefined && p.pour?.includes(x.id)).map((x) => (p.qte !== null && p.qte < x.nb ? { ...x, nb: p.qte } : x));   // ligne partagée entre plusieurs plats : la part de celui-ci
 
-function elementsResolus(fr: FicheRecette, fiches: readonly Fiche[]): { fiche: Fiche | null; nom: string }[] {
-  const out: { fiche: Fiche | null; nom: string }[] = [];
+function elementsResolus(fr: FicheRecette, fiches: readonly Fiche[]): { element: Element; fiche: Fiche | null; nom: string }[] {
+  const out: { element: Element; fiche: Fiche | null; nom: string }[] = [];
   for (const e of fr.elements) {
     if (e.type === "fiche") {
       const f = fiches.find((x) => x.id === e.id);
-      if (f) out.push({ fiche: f, nom: f.nom });
-    } else if (e.texte.trim()) out.push({ fiche: null, nom: e.texte });
+      if (f) out.push({ element: e, fiche: f, nom: f.nom });
+    } else if (e.texte.trim()) out.push({ element: e, fiche: null, nom: e.texte });
   }
   return out;
 }
@@ -355,12 +358,72 @@ export function mangeursDe(n: Niveau, p: PlatCompte, profils: readonly Profil[],
   return part?.length ? part : relies;
 }
 
+// ── Événement extérieur : la fiche de fonction (app/src/domain/evenement.ts) ──
+export type Portion = "carte" | "menu";
+const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
+
+/** Total d'un élément pour `n` portions : « 100G » × 40 = « 4 kg ». Grammage vide = « à définir » ; illisible = « 40 × … ». */
+export function totalElement(grammage: string, n: number | null): string {
+  const g = grammage.trim();
+  if (!g) return 'à définir';
+  if (/^pm$/i.test(g)) return 'pm';
+  if (n === null) return '—';
+  const m = /^(\d+(?:[.,]\d+)?)\s*(\p{L}*)\.?$/u.exec(g);
+  if (!m) return `${n} × ${g}`;
+  const v = Number((m[1] ?? '').replace(',', '.')) * n;
+  const unite = m[2] ?? '';
+  const u = unite.toLowerCase();
+  if (!u) return nombre(v);
+  if (u === 'g' || u === 'gr') return v >= 1000 ? `${nombre(v / 1000)} kg` : `${nombre(v)} g`;
+  if (u === 'kg') return `${nombre(v)} kg`;
+  if (u === 'ml') return v >= 1000 ? `${nombre(v / 1000)} L` : `${nombre(v)} ml`;
+  if (u === 'cl') return v >= 100 ? `${nombre(v / 100)} L` : `${nombre(v)} cl`;
+  if (u === 'l') return `${nombre(v)} L`;
+  if (['p', 'pce', 'pcs', 'pièce', 'pièces', 'piece', 'pieces'].includes(u)) return `${nombre(v)} pce`;
+  return `${nombre(v)} ${unite}`;
+}
+
+export interface ElementAEmporter { nom: string; parPortion: string; total: string }
+/** `portions` null = nombre pas encore saisi ; `fiche` faux = plat écrit à la main, sans liste d'éléments. */
+export interface PlatAEmporter { nom: string; portions: number | null; portionMenu: boolean; fiche: boolean; elements: ElementAEmporter[] }
+
+/** Un menu choisi (hors Carte du soir) se sert en portions Menu ; sur mesure ou à la carte, en portions Carte. */
+export const portionDuMenu = (menu: Pick<Menu, "nom"> | undefined): Portion => (menu && menu.nom.trim().toLowerCase() !== 'carte du soir' ? 'menu' : 'carte');
+
+/** Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter. */
+export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette[], fiches: readonly Fiche[], pax: number, portion: Portion): PlatAEmporter[] {
+  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined }>();
+  for (const n of niveaux) {
+    const servis = platsCommandes(n);
+    for (const p of servis) {
+      const cle = clePlat(p);
+      // seul plat de son temps et sans nombre : une portion par personne
+      const q = p.qte ?? (servis.length === 1 && pax > 0 ? pax : null);
+      const deja = plats.get(cle);
+      if (!deja) plats.set(cle, { nom: platAffiche(p, frs).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined });
+      else deja.portions = deja.portions === null || q === null ? null : deja.portions + q;
+    }
+  }
+  return [...plats.values()].map(({ nom, portions, fr }) => ({
+    nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && fr.elements.some((e) => !!e.grammageMenu),
+    elements: fr ? elementsResolus(fr, fiches).map(e => {
+      const g = portion === "menu" && e.element.grammageMenu ? e.element.grammageMenu : e.element.grammage;
+      return { nom: e.nom, parPortion: g, total: totalElement(g, portions) };
+    }) : [],
+  }));
+}
+
+/** « Matériel à prévoir » : une ligne par objet, puces et lignes vides retirées. */
+export const lignesMateriel = (texte: string): string[] => texte.split('\n').map(l => l.replace(/^\s*[-•*☐]\s*/, '').trim()).filter(Boolean);
+
 // ── Fiche à dessiner (même contenu que la fiche de l'app) ──
 /** `servi` : à la suite du plat, qui le mange (« 1 sans viande ») ou le plat qu'il remplace. */
 export interface PlatFiche { numero: string; nom: string; servi: string; risques: string[] }
 /** `section` : titre « Menu enfant · 3 enfants », porté par le premier niveau du menu enfant. */
 export interface NiveauFiche { nom: string; total: string; ecart: boolean; section?: string; plats: PlatFiche[] }
 export interface FicheGroupe {
+  /** « Fiche groupe », ou « Fiche de fonction » pour un événement extérieur : plats et éléments à emporter, puis matériel. */
+  type: "Fiche groupe" | "Fiche de fonction"; emporter: PlatAEmporter[]; materiel: string[];
   nom: string; cles: string[];
   alertes: { plat: string; texte: string; adapte: boolean }[];
   niveaux: NiveauFiche[]; vide: string;
@@ -398,10 +461,13 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
   }));
   const lettres = reperes(g.profils);
   return {
+    type: g.exterieur ? "Fiche de fonction" : "Fiche groupe",
+    emporter: g.exterieur ? aEmporter(niveaux, frs, fiches, g.pax, portionDuMenu(m)) : [],
+    materiel: g.exterieur ? lignesMateriel(g.materiel) : [],
     nom: g.nom,
-    cles: [dateLongue(g.date), heureFr(g.heure), g.pax > 0 ? pluriel(g.pax, "personne") + (g.enfants > 0 ? ` dont ${pluriel(g.enfants, "enfant")}` : "") : "", g.salle, nomMenu ? `Menu ${nomMenu}` : niveaux.length ? "Menu sur mesure" : ""].filter(Boolean),
+    cles: [dateLongue(g.date), heureFr(g.heure), g.pax > 0 ? pluriel(g.pax, "personne") + (g.enfants > 0 ? ` dont ${pluriel(g.enfants, "enfant")}` : "") : "", ...(g.exterieur ? ["Événement extérieur", g.lieu] : [g.salle]), nomMenu ? `Menu ${nomMenu}` : niveaux.length ? "Menu sur mesure" : ""].filter(Boolean),
     alertes,
-    niveaux: niveaux.map((n, i) => {
+    niveaux: g.exterieur ? [] : niveaux.map((n, i) => {
       const convives = n.enfant ? g.enfants : Math.max(0, g.pax - g.enfants);
       const { total, ecart } = totalNiveau(n, convives);
       const profils = profilsDe(g.profils, n.enfant);
@@ -425,11 +491,11 @@ export function construireFiche(g: Groupe, menus: readonly Menu[], frs: readonly
         }),
       };
     }),
-    vide: niveaux.length ? "" : m ? "Ce menu n'a pas encore de plats." : "Menu sur mesure — voir les notes.",
+    vide: g.exterieur || niveaux.length ? "" : m ? "Ce menu n'a pas encore de plats." : "Menu sur mesure — voir les notes.",
     boissons: g.boissons,
     restrictions: g.profils.map((p) => ({ qui: [p.id && lettres.get(p.id), libelleNb(p)].filter(Boolean).join(" · "), allergenes: p.allergenes, regimes: p.regimes })),
     referent: g.referent,
-    reglement: REGLEMENTS[g.reglement] ?? "",
+    reglement: g.exterieur ? "" : REGLEMENTS[g.reglement] ?? "",
     notes: g.notes,
   };
 }

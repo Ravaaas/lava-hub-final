@@ -1091,6 +1091,23 @@ scenario('Groupes personne servie à part', {}, async (a) => {
   check('fiche : pas de plat à adapter ni de conflit', await a.attend('Tartare sans vinaigre') && !(await a.voit('Plats à adapter')) && !(await a.voit('Conflit')), (await a.texte()).slice(0, 600));
 });
 
+scenario('Groupes événement extérieur', {}, async (a) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.clic('Événement extérieur');
+  await a.remplir('Nom du groupe', 'Cocktail Mairie'); await a.remplir('Nombre de personnes', '40'); await a.remplir('Lieu', 'Mairie du 5e');
+  await a.remplir('Fiche recette à ajouter (Entrée)', 'CASSOLETTE DE SAINT-JACQUES'); await a.clic('Recette', 1);
+  await a.remplir('Matériel à prévoir', '2 plaques à induction\n40 assiettes');
+  await a.clic('Enregistrer');
+  const e = await a.attendEcriture('groupes', 'POST');
+  check('événement extérieur : enregistré avec lieu, matériel et sans salle', e && e.corps.exterieur === true && e.corps.lieu === 'Mairie du 5e' && e.corps.salle === '' && e.corps.materiel.includes('40 assiettes') && e.corps.niveaux[0].plats[0].qte === 40, JSON.stringify(e && e.corps));
+  check('liste : étiquette « Extérieur » et lieu', await a.attend('Cocktail Mairie') && await a.voit('Extérieur') && await a.voit('Mairie du 5e'));
+  await a.clic('Cocktail Mairie');
+  check('fiche de fonction : éléments à emporter avec leurs totaux', await a.attend('Fiche de fonction') && await a.enOrdre(['40 × CASSOLETTE DE SAINT-JACQUES', 'VELOUTÉ CURRY', '80g', '3,2 kg', 'CROUSTILLANT SARRASIN', '20g', '800 g', 'Herbes fraîches', 'à définir']), (await a.texte()).slice(0, 700));
+  check('fiche de fonction : matériel à prévoir', await a.enOrdre(['Matériel à prévoir', '2 plaques à induction', '40 assiettes']));
+});
+
 scenario('Groupes repère A', {}, async (a) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Groupes');

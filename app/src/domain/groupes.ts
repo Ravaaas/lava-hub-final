@@ -77,6 +77,7 @@ export function dateLongue(d: string): string {
 }
 
 export const PAX_MAX = 500;
+export const PORTIONS_MAX = 5000;
 
 /** « 12 personnes dont 3 enfants » ; vide tant que le nombre de personnes n'est pas connu. */
 export function libellePax(pax: number, enfants: number): string {
@@ -88,7 +89,7 @@ export function libellePax(pax: number, enfants: number): string {
  * Contrôle de la saisie ; null si tout est bon.
  * Brouillon : seuls le nom et la date sont obligatoires ; sans nombre de personnes (0), rien n'est comparé au nombre de personnes.
  */
-export function erreurGroupe(g: { nom: string; date: string; pax: number; enfants?: number; effectifs?: Record<string, number>; profils?: readonly Profil[]; niveaux?: readonly Niveau[]; montant?: number | null; email?: string }, brouillon = false): string | null {
+export function erreurGroupe(g: { nom: string; date: string; pax: number; enfants?: number; effectifs?: Record<string, number>; profils?: readonly Profil[]; niveaux?: readonly Niveau[]; montant?: number | null; email?: string; exterieur?: boolean }, brouillon = false): string | null {
   if (brouillon ? !g.nom.trim() || !g.date : !g.nom.trim() || !g.date || !(g.pax > 0)) return brouillon ? 'Nom et date obligatoires' : 'Nom, date et nombre de personnes obligatoires';
   const sansNombre = brouillon && g.pax === 0;
   if (!sansNombre && (!Number.isInteger(g.pax) || g.pax > PAX_MAX) || g.pax < 0) return `Nombre de personnes : un entier entre 1 et ${PAX_MAX}`;
@@ -109,9 +110,11 @@ export function erreurGroupe(g: { nom: string; date: string; pax: number; enfant
   if (declaresAdultes > maxAdultes) return `Allergies et régimes : ${declaresAdultes} adultes déclarés pour ${g.pax - enfants}`;
   if (Object.values(g.effectifs ?? {}).some(n => !Number.isInteger(n) || n < 1 || n > max)) return `Allergies et régimes : ${bornes}`;
   // nombre de chaque plat : facultatif ; s'il est donné, entier, au moins 1 et pas plus que le groupe
+  // (à l'extérieur, plusieurs portions par personne sont possibles : cocktail, pièces)
   for (const n of g.niveaux ?? []) {
-    const plafond = n.enfant ? maxEnfants : maxAdultes;
+    const plafond = g.exterieur ? PORTIONS_MAX : n.enfant ? maxEnfants : maxAdultes;
     if (n.plats.some(p => p.qte !== null && (!Number.isInteger(p.qte) || p.qte < 1 || p.qte > plafond))) {
+      if (g.exterieur) return `Nombre de portions : un entier entre 1 et ${PORTIONS_MAX}`;
       if (!enfants) return `Nombre de plats : ${bornes}`;
       return `Nombre de plats ${n.enfant ? 'enfant' : 'adultes'} : un entier entre 1 et ${plafond}`;
     }
@@ -159,8 +162,8 @@ export function csvContacts(liste: readonly ContactUnique[]): string {
 
 const minutes = (h: string): number => { const [a = 0, b = 0] = h.split(':').map(Number); return a * 60 + b; };
 
-/** Autres groupes le même jour, dans la même salle, à moins de 2 h (heures connues des deux côtés) ; un brouillon ne réserve pas la salle. */
-export function groupesEnConflit(g: { id?: string | undefined; date: string; heure: string; salle: string }, autres: readonly Groupe[]): Groupe[] {
-  if (!g.heure) return [];
-  return autres.filter(o => o.id !== g.id && o.statut !== 'brouillon' && o.date === g.date && o.salle === g.salle && !!o.heure && Math.abs(minutes(o.heure) - minutes(g.heure)) < 120);
+/** Autres groupes le même jour, dans la même salle, à moins de 2 h (heures connues des deux côtés) ; un brouillon et un événement extérieur ne réservent pas de salle. */
+export function groupesEnConflit(g: { id?: string | undefined; date: string; heure: string; salle: string; exterieur?: boolean }, autres: readonly Groupe[]): Groupe[] {
+  if (!g.heure || g.exterieur) return [];
+  return autres.filter(o => o.id !== g.id && o.statut !== 'brouillon' && !o.exterieur && o.date === g.date && o.salle === g.salle && !!o.heure && Math.abs(minutes(o.heure) - minutes(g.heure)) < 120);
 }

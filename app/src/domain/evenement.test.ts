@@ -1,0 +1,62 @@
+// Événement extérieur : fiche de fonction (éléments à emporter), et même résultat dans la fonction du lundi.
+import { describe, expect, it } from 'vitest';
+import { aEmporter, lignesMateriel, portionDuMenu, totalElement } from './evenement';
+import { erreurGroupe, groupesEnConflit } from './groupes';
+import type { Fiche, FicheRecette, Groupe, Niveau } from './types';
+import * as srv from '../../../supabase/functions/recap-groupes/domaine';
+
+const recettes = [{ id: 'v', nom: 'VOLAILLE', allergenes: '', sous_recettes: [{ id: 's', grammage: '20G', grammageMenu: '15G' }, { text: 'Cuisse', grammage: '100g' }, { text: 'Pain', grammage: '1PCE' }, { text: 'Herbes', grammage: '' }] }];
+const fichesLignes = [{ id: 's', nom: 'SAUCE POULETTE', ingredients: [] }];
+const frs = recettes.map(r => ({ id: r.id, nom: r.nom, statut: 'carte', allergenes: [], elements: r.sous_recettes.map(({ id, text, ...g }: { id?: string; text?: string; grammage: string; grammageMenu?: string }) => (id ? { type: 'fiche', id, ...g } : { type: 'libre', texte: text, ...g })) })) as unknown as FicheRecette[];
+const fiches = fichesLignes.map(l => ({ ...l, categorie: '', quantite_nette: '', conditionnement: [], allergenes: [], process: [] })) as unknown as Fiche[];
+const niveaux: Niveau[] = [
+  { nom: 'Plat', plats: [{ frId: 'v', qte: null }] },
+  { nom: 'Pièces', plats: [{ frId: 'v', qte: 20 }, { texte: 'Gougères', qte: 80 }] },
+];
+
+describe('fiche de fonction', () => {
+  it('total d\'un élément : unités converties, illisible ou vide signalé', () => {
+    expect(totalElement('100G', 40)).toBe('4 kg');
+    expect(totalElement('20 gr', 40)).toBe('800 g');
+    expect(totalElement('0,5G', 3)).toBe('1,5 g');
+    expect(totalElement('1PCE', 40)).toBe('40 pce');
+    expect(totalElement('5 cl', 40)).toBe('2 L');
+    expect(totalElement('110', 4)).toBe('440');
+    expect(totalElement('3 FEUILLES', 10)).toBe('30 FEUILLES');
+    expect(totalElement('1PCE (60G)', 4)).toBe('4 × 1PCE (60G)');
+    expect(totalElement('pm', 4)).toBe('pm');
+    expect(totalElement('', 4)).toBe('à définir');
+    expect(totalElement('10G', null)).toBe('—');
+  });
+
+  it('plats à emporter : un plat revenu deux fois est additionné, seul dans son temps = une portion par personne', () => {
+    const [v, g] = aEmporter(niveaux, frs, fiches, 40, 'carte');
+    expect(v).toMatchObject({ nom: 'VOLAILLE', portions: 60, fiche: true, portionMenu: false });
+    expect(v?.elements).toEqual([
+      { nom: 'SAUCE POULETTE', parPortion: '20G', total: '1,2 kg' },
+      { nom: 'Cuisse', parPortion: '100g', total: '6 kg' },
+      { nom: 'Pain', parPortion: '1PCE', total: '60 pce' },
+      { nom: 'Herbes', parPortion: '', total: 'à définir' },
+    ]);
+    expect(g).toMatchObject({ nom: 'Gougères', portions: 80, fiche: false, elements: [] });
+    expect(aEmporter(niveaux, frs, fiches, 40, 'menu')[0]).toMatchObject({ portionMenu: true, elements: expect.arrayContaining([{ nom: 'SAUCE POULETTE', parPortion: '15G', total: '900 g' }]) as unknown });
+    expect([portionDuMenu(undefined), portionDuMenu({ nom: 'Carte du soir' }), portionDuMenu({ nom: '3 temps' })]).toEqual(['carte', 'carte', 'menu']);
+    expect(lignesMateriel('- 2 plaques\n\n• 40 assiettes\n  Glacière ')).toEqual(['2 plaques', '40 assiettes', 'Glacière']);
+  });
+
+  it('pas de salle à réserver, et plusieurs portions par personne acceptées', () => {
+    const o = { id: 'o', date: '2026-12-11', heure: '12:00', salle: '', exterieur: true } as Groupe;
+    expect(groupesEnConflit({ date: '2026-12-11', heure: '12:30', salle: '', exterieur: true }, [o])).toEqual([]);
+    expect(erreurGroupe({ nom: 'X', date: '2026-12-11', pax: 40, niveaux, exterieur: true })).toBeNull();
+    expect(erreurGroupe({ nom: 'X', date: '2026-12-11', pax: 40, niveaux })).toContain('Nombre de plats');
+  });
+
+  it('email du lundi : même fiche de fonction que l\'app', () => {
+    const bruts = niveaux.map(n => ({ nom: n.nom, plats: n.plats.map(p => ('texte' in p ? { text: p.texte, qte: p.qte } : p)) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'Cocktail', date: '2026-12-11', pax: 40, exterieur: true, lieu: 'Mairie', materiel: '2 plaques\n40 assiettes', niveaux: bruts, reglement: 'acompte' });
+    const f = srv.construireFiche(g, [], recettes.map(srv.lireFicheRecette), fichesLignes.map(srv.lireFiche));
+    expect(f.emporter).toEqual(aEmporter(niveaux, frs, fiches, 40, 'carte'));
+    expect(f).toMatchObject({ type: 'Fiche de fonction', materiel: ['2 plaques', '40 assiettes'], niveaux: [], vide: '', reglement: '' });
+    expect(f.cles).toEqual(['vendredi 11 décembre 2026', '40 personnes', 'Événement extérieur', 'Mairie', 'Menu sur mesure']);
+  });
+});

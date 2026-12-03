@@ -354,6 +354,26 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .fdoc-table tbody tr:nth-child(odd) td{background:#fff}
 .fdoc-table tbody tr:nth-child(even) td{background:#F5ECEC;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .fdoc-table tbody td:last-child{text-align:right;color:#6B5C5C;font-weight:500;white-space:nowrap}
+/* Fiche de fonction (événement extérieur) : éléments à emporter, grammage, total et case à cocher */
+.fdoc-emporter{table-layout:fixed}
+.fdoc-emporter th:nth-child(2),.fdoc-emporter th:nth-child(3){width:22%;text-align:right}
+.fdoc-emporter th:last-child{width:3rem}
+.fdoc-emporter td{overflow-wrap:break-word}
+.fdoc-table.fdoc-emporter tbody td:nth-child(2),.fdoc-table.fdoc-emporter tbody td:nth-child(3){text-align:right}
+.fdoc-table.fdoc-emporter tbody td:nth-child(2){color:#6B5C5C}
+.fdoc-table.fdoc-emporter tbody td:nth-child(3){color:#221818;font-weight:700}
+.fdoc-ptitle.fdoc-plat span:first-child{min-width:0}
+.fdoc-ptitle.fdoc-plat .fdoc-total{white-space:nowrap}
+@media screen and (max-width:600px){
+  .fdoc-emporter{table-layout:auto}
+  .fdoc-emporter th:nth-child(2),.fdoc-emporter th:nth-child(3),.fdoc-emporter th:last-child{width:1%;white-space:nowrap}
+  .fdoc-table.fdoc-emporter thead th,.fdoc-table.fdoc-emporter tbody td{padding-left:0.4rem;padding-right:0.4rem;font-size:0.875rem}
+  .fdoc-table.fdoc-emporter tbody td:nth-child(2),.fdoc-table.fdoc-emporter tbody td:nth-child(3){white-space:nowrap}
+}
+.fdoc-case{display:inline-block;width:0.9rem;height:0.9rem;border:1.5px solid #8A7A7A;border-radius:3px;flex:none;vertical-align:middle}
+.fdoc-materiel{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(14rem,1fr));gap:0.45rem 1.5rem}
+.fdoc-materiel li{display:flex;align-items:center;gap:0.6rem;font-size:0.9375rem;color:#221818}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .fdoc-steps{display:flex;flex-direction:column;border:1px solid #E0D0D0}
 .fdoc-step{display:flex;align-items:stretch;border-bottom:1px solid #E0D0D0}
 .fdoc-step:last-child{border-bottom:none}
@@ -721,6 +741,11 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-groupe .fdoc-sep{margin:2mm 0 2.5mm}
   .fdoc-groupe .fdoc-enfant{margin-top:3mm;padding-top:1.2mm;font-size:9pt}
   .fdoc-groupe .fdoc-enfant+.fdoc-ptitle{margin-top:1mm}
+  .fdoc-groupe .fdoc-emporter tbody td{font-size:8.75pt;padding:0.6mm 2.5mm}
+  .fdoc-groupe .fdoc-emporter th:last-child{width:9mm}
+  .fdoc-case{width:3.2mm;height:3.2mm}
+  .fdoc-materiel{grid-template-columns:1fr 1fr;gap:1mm 6mm}
+  .fdoc-materiel li{font-size:9pt;break-inside:avoid}
   .fdoc-brouillon{margin:2mm 0 0;padding:0.8mm 2.5mm;font-size:7.5pt;border-radius:1.5mm}
   .alerte-menu{margin:0 0 2.5mm;padding:1.5mm 3mm;border-radius:2mm;font-size:8.5pt;line-height:1.35;break-inside:avoid}
   .alerte-menu-titre{font-size:7.5pt;margin-bottom:0.8mm}

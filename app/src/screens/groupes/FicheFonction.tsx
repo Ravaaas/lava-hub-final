@@ -1,0 +1,33 @@
+import { Fragment } from 'react';
+import type { Groupe, Niveau } from '../../domain/types';
+import { aEmporter, lignesMateriel, portionDuMenu } from '../../domain/evenement';
+import { useDonnees } from '../../etat/Donnees';
+
+/** Fiche de fonction d'un événement extérieur : plat par plat, les éléments à emporter à cocher, puis le matériel. */
+export function FicheFonction({ groupe: g, niveaux }: { groupe: Groupe; niveaux: readonly Niveau[] }) {
+  const { menus, fichesRecette, fiches } = useDonnees();
+  const plats = aEmporter(niveaux, fichesRecette, fiches, g.pax, portionDuMenu(menus.find(m => m.id === g.menu_id)));
+  const materiel = lignesMateriel(g.materiel);
+  const caseVide = <span className="fdoc-case" aria-hidden="true" />;
+  return (
+    <>
+      {!plats.length && <><div className="fdoc-ptitle">À emporter</div><div className="ci-label" style={{ color: 'var(--gt)' }}>Aucun plat pour le moment.</div></>}
+      {plats.map((p, i) => (
+        <Fragment key={i}>
+          <div className="fdoc-ptitle fdoc-niv fdoc-plat"><span>{p.portions === null ? p.nom : `${p.portions} × ${p.nom}`}</span>
+            <span className="fdoc-total">{[p.portions === null ? 'portions à préciser' : p.portions > 1 ? 'portions' : 'portion', p.portionMenu ? 'portion menu' : ''].filter(Boolean).join(' · ')}</span></div>
+          {p.elements.length ? (
+            <table className="fdoc-table fdoc-emporter">
+              <thead><tr><th>À emporter</th><th>Par portion</th><th>Total</th><th><span className="sr-only">Chargé</span></th></tr></thead>
+              <tbody>{p.elements.map((e, k) => <tr key={k}><td>{e.nom}</td><td>{e.parPortion || '—'}</td><td>{e.total}</td><td>{caseVide}</td></tr>)}</tbody>
+            </table>
+          ) : <div className="fdoc-notes">{p.fiche ? 'La fiche recette ne liste aucun élément.' : 'Plat sans fiche recette : lister ses éléments dans le matériel ou les notes.'}</div>}
+        </Fragment>
+      ))}
+      <div className="fdoc-ptitle">Matériel à prévoir</div>
+      {materiel.length
+        ? <ul className="fdoc-materiel">{materiel.map((m, i) => <li key={i}>{caseVide}<span>{m}</span></li>)}</ul>
+        : <div className="ci-label" style={{ color: 'var(--gt)' }}>Aucun matériel saisi.</div>}
+    </>
+  );
+}

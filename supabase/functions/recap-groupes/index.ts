@@ -100,10 +100,11 @@ Deno.serve(async (req) => {
     const fiches_pdf: { fichier: string; pdf: Uint8Array }[] = [];
     const pris = new Set<string>();
     for (const gr of groupes) {
-      let fichier = nomFiche(gr.date, gr.nom);
-      for (let i = 2; pris.has(fichier); i++) fichier = nomFiche(gr.date, gr.nom).replace(/\.pdf$/, ` ${i}.pdf`);
+      const fiche = construireFiche(gr, menus, frs, fiches);
+      let fichier = nomFiche(gr.date, gr.nom, fiche.type);
+      for (let i = 2; pris.has(fichier); i++) fichier = nomFiche(gr.date, gr.nom, fiche.type).replace(/\.pdf$/, ` ${i}.pdf`);
       pris.add(fichier);
-      fiches_pdf.push({ fichier, pdf: await fichePdf(construireFiche(gr, menus, frs, fiches), fichier) });
+      fiches_pdf.push({ fichier, pdf: await fichePdf(fiche, fichier) });
     }
     if (apercu) return reply({ ok: true, fiches: fiches_pdf.map((f) => ({ fichier: f.fichier, pdf: encodeBase64(f.pdf) })) });
 
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
       const alertes = construireFiche(gr, menus, frs, fiches).alertes.filter((a) => !a.adapte).length;
       h += `<tr><td style="${td};${bg}white-space:nowrap">${esc(dateLongue(gr.date))}${gr.heure ? `<div style="font-size:12px;color:${MUTE}">${esc(heureFr(gr.heure))}</div>` : ""}</td>` +
         `<td style="${td};${bg}"><b>${esc(gr.nom)}</b>${alertes ? `<div style="font-size:12px;color:${RED}">${alertes} plat${alertes > 1 ? "s" : ""} à adapter</div>` : ""}</td>` +
-        `<td style="${td};${bg}">${gr.pax || ""}</td><td style="${td};${bg}">${esc(gr.salle)}</td></tr>`;
+        `<td style="${td};${bg}">${gr.pax || ""}</td><td style="${td};${bg}">${esc(gr.exterieur ? ["Extérieur", gr.lieu].filter(Boolean).join(" · ") : gr.salle)}</td></tr>`;
     });
     h += `</table><div style="margin-top:18px;font-size:12px;color:${MUTE}">LAVA Hub Cuisine · fiches aussi imprimables dans l'onglet Groupes</div></div></div>`;
 

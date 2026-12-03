@@ -16,11 +16,11 @@ const HAUT = H - 40 * MM;                  // marge haute de 4 cm
 const BAS = 13 * MM + 8;                   // marge basse (pied de page dans la marge)
 
 /** Nom de fichier, ex. « LAVA FICHE GROUPE 01-12-26 ELITISTE.pdf ». */
-export function nomFiche(date: string, nom: string): string {
+export function nomFiche(date: string, nom: string, type = "Fiche groupe"): string {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
   const jour = d ? `${d[3]}-${d[2]}-${(d[1] ?? "").slice(2)}` : date;
   const propre = nom.normalize("NFD").replace(/\p{M}/gu, "").replace(/[^A-Za-z0-9]+/g, " ").trim().toUpperCase().slice(0, 40);
-  return `LAVA FICHE GROUPE ${jour}${propre ? " " + propre : ""}.pdf`;
+  return `LAVA ${type.toUpperCase()} ${jour}${propre ? " " + propre : ""}.pdf`;
 }
 
 /** Un mot, la police qui le dessine, et s'il est précédé d'une espace. */
@@ -87,7 +87,7 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
   const titre = (t: string) => { place(34); y -= 18; espace(t, ML, y, 8, 1.4); y -= 5; trait(y, 0.7, LINE); y -= 3; };
 
   // ── En-tête ──
-  y -= 8; espace("Fiche groupe", ML, y, 7.5, 1.6);
+  y -= 8; espace(g.type, ML, y, 7.5, 1.6);
   y -= 7;
   for (const l of couper(simple(g.nom.toUpperCase(), B), MR - ML, 16)) { y -= 19; dessinerLigne(l, ML, y, 16, INK); }
   const cles = couper(simple(g.cles.join("  ·  ")), MR - ML, 10);
@@ -161,6 +161,46 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
     y -= 2;
   }
 
+  // ── Événement extérieur : plat par plat, les éléments à emporter, puis le matériel ──
+  const caseVide = (x: number, bas: number) => arrondi(x, bas + 8, 8, 8, 1.5, null, PIED, 0.9);
+  if (g.type === "Fiche de fonction") {
+    if (!g.emporter.length) { titre("À emporter"); y -= 12; texte("Aucun plat pour le moment.", ML, y, 9, R, MUTE); y -= 4; }
+    const XC = MR - 14, XTOT = XC - 14, XP = XTOT - 80, LARG = XP - 70 - ML;   // case, total, par portion, nom
+    for (const p of g.emporter) {
+      const mention = [p.portions === null ? "portions à préciser" : p.portions > 1 ? "portions" : "portion", p.portionMenu ? "portion menu" : ""].filter(Boolean).join(" · ").toUpperCase();
+      const nom = couper(simple((p.portions === null ? p.nom : `${p.portions} × ${p.nom}`).toUpperCase(), B), MR - ML - larg(mention, 7.5, B) - 12, 9);
+      place(nom.length * 11.5 + 12 + 34);
+      y -= 8;
+      nom.forEach((l, k) => { y -= 11.5; dessinerLigne(l, ML, y, 9, RED); if (k === 0) droite(mention, MR, y, 7.5, B, MUTE); });
+      y -= 5; trait(y, 0.7, LINE);
+      if (!p.elements.length) {
+        y -= 13; texte(p.fiche ? "La fiche recette ne liste aucun élément." : "Plat sans fiche recette : lister ses éléments dans le matériel ou les notes.", ML, y, 9, R, MUTE); y -= 3;
+        continue;
+      }
+      y -= 11; texte("À emporter", ML + 6, y, 7.5, B, MUTE); droite("Par portion", XP, y, 7.5, B, MUTE); droite("Total", XTOT, y, 7.5, B, MUTE); y -= 4;
+      p.elements.forEach((e, i) => {
+        const lignes = couper(simple(e.nom), LARG, 9);
+        const h = lignes.length * 11.5 + 5;
+        place(h);
+        if (i % 2) page.drawRectangle({ x: ML, y: y - h, width: MR - ML, height: h, color: ZEBRA });
+        let yy = y - 11.5;
+        droite(e.parPortion || "—", XP, yy, 9, R, MUTE); droite(e.total, XTOT, yy, 9, B, INK); caseVide(XC, yy - 0.5);
+        for (const l of lignes) { dessinerLigne(l, ML + 6, yy, 9, INK); yy -= 11.5; }
+        y -= h; trait(y, 0.5, ROW);
+      });
+    }
+    titre("Matériel à prévoir");
+    if (!g.materiel.length) { y -= 12; texte("Aucun matériel saisi.", ML, y, 9, R, MUTE); y -= 2; }
+    const COL = (MR - ML) / 2;
+    for (let i = 0; i < g.materiel.length; i += 2) {
+      const paire = g.materiel.slice(i, i + 2).map((m) => couper(simple(m), COL - 22, 9));
+      const h = Math.max(...paire.map((l) => l.length)) * 11.5 + 5;
+      place(h);
+      paire.forEach((lignes, k) => { const x = ML + k * COL; let yy = y - 12; caseVide(x, yy - 0.5); for (const l of lignes) { dessinerLigne(l, x + 15, yy, 9, INK); yy -= 11.5; } });
+      y -= h;
+    }
+  }
+
   // ── Boissons ──
   if (g.boissons) {
     titre("Boissons précommandées");
@@ -188,17 +228,19 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
     y -= 2;
   }
 
-  // ── Référent et règlement ──
-  titre(g.referent ? "Référent et règlement" : "Règlement");
+  // ── Référent et règlement (pas de règlement sur la fiche de fonction, destinée à la cuisine) ──
+  if (g.referent || g.reglement) {
+  titre(!g.referent ? "Règlement" : g.reglement ? "Référent et règlement" : "Référent");
   place(16); y -= 13;
   let x = ML;
   if (g.referent) {
     espace("Référent", x, y, 7, 0.9); x += larg("RÉFÉRENT", 7, B) + 8 * 0.9 + 8;
     texte(g.referent, x, y, 9.5, B, INK); x += larg(g.referent, 9.5, B) + 28;
-    espace("Règlement", x, y, 7, 0.9); x += larg("RÈGLEMENT", 7, B) + 9 * 0.9 + 8;
+    if (g.reglement) espace("Règlement", x, y, 7, 0.9); x += larg("RÈGLEMENT", 7, B) + 9 * 0.9 + 8;
   }
   texte(g.reglement, x, y, 9.5, B, INK);
   y -= 2;
+  }
 
   // ── Notes ──
   if (g.notes) {

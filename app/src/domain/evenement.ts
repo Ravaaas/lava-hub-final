@@ -1,0 +1,62 @@
+// Événement extérieur : la fiche de fonction des cuisiniers. Pour chaque plat, les éléments de sa fiche recette à emporter,
+// avec le grammage d'une portion et le total pour le nombre de portions.
+// Copiée dans supabase/functions/recap-groupes/domaine.ts (email du lundi) : en changer une, changer l'autre.
+import type { Fiche, FicheRecette, Menu, Niveau, Portion } from './types';
+import { aPortionMenu, elementsResolus, grammageDe } from './fichesRecette';
+import { clePlat, platAffiche, platsCommandes } from './menus';
+
+const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
+
+/** Total d'un élément pour `n` portions : « 100G » × 40 = « 4 kg ». Grammage vide = « à définir » ; illisible = « 40 × … ». */
+export function totalElement(grammage: string, n: number | null): string {
+  const g = grammage.trim();
+  if (!g) return 'à définir';
+  if (/^pm$/i.test(g)) return 'pm';
+  if (n === null) return '—';
+  const m = /^(\d+(?:[.,]\d+)?)\s*(\p{L}*)\.?$/u.exec(g);
+  if (!m) return `${n} × ${g}`;
+  const v = Number((m[1] ?? '').replace(',', '.')) * n;
+  const unite = m[2] ?? '';
+  const u = unite.toLowerCase();
+  if (!u) return nombre(v);
+  if (u === 'g' || u === 'gr') return v >= 1000 ? `${nombre(v / 1000)} kg` : `${nombre(v)} g`;
+  if (u === 'kg') return `${nombre(v)} kg`;
+  if (u === 'ml') return v >= 1000 ? `${nombre(v / 1000)} L` : `${nombre(v)} ml`;
+  if (u === 'cl') return v >= 100 ? `${nombre(v / 100)} L` : `${nombre(v)} cl`;
+  if (u === 'l') return `${nombre(v)} L`;
+  if (['p', 'pce', 'pcs', 'pièce', 'pièces', 'piece', 'pieces'].includes(u)) return `${nombre(v)} pce`;
+  return `${nombre(v)} ${unite}`;
+}
+
+export interface ElementAEmporter { nom: string; parPortion: string; total: string }
+/** `portions` null = nombre pas encore saisi ; `fiche` faux = plat écrit à la main, sans liste d'éléments. */
+export interface PlatAEmporter { nom: string; portions: number | null; portionMenu: boolean; fiche: boolean; elements: ElementAEmporter[] }
+
+/** Un menu choisi (hors Carte du soir) se sert en portions Menu ; sur mesure ou à la carte, en portions Carte. */
+export const portionDuMenu = (menu: Pick<Menu, 'nom'> | undefined): Portion => (menu && menu.nom.trim().toLowerCase() !== 'carte du soir' ? 'menu' : 'carte');
+
+/** Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter. */
+export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette[], fiches: readonly Fiche[], pax: number, portion: Portion): PlatAEmporter[] {
+  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined }>();
+  for (const n of niveaux) {
+    const servis = platsCommandes(n);
+    for (const p of servis) {
+      const cle = clePlat(p);
+      // seul plat de son temps et sans nombre : une portion par personne
+      const q = p.qte ?? (servis.length === 1 && pax > 0 ? pax : null);
+      const deja = plats.get(cle);
+      if (!deja) plats.set(cle, { nom: platAffiche(p, frs, fiches).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined });
+      else deja.portions = deja.portions === null || q === null ? null : deja.portions + q;
+    }
+  }
+  return [...plats.values()].map(({ nom, portions, fr }) => ({
+    nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && aPortionMenu(fr),
+    elements: fr ? elementsResolus(fr, fiches).map(e => {
+      const g = grammageDe(e.element, portion);
+      return { nom: e.nom, parPortion: g, total: totalElement(g, portions) };
+    }) : [],
+  }));
+}
+
+/** « Matériel à prévoir » : une ligne par objet, puces et lignes vides retirées. */
+export const lignesMateriel = (texte: string): string[] => texte.split('\n').map(l => l.replace(/^\s*[-•*☐]\s*/, '').trim()).filter(Boolean);

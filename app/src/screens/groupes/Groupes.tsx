@@ -15,6 +15,7 @@ import { useNotifier } from '../../ui/Notifications';
 import { useConfirmer } from '../../ui/Confirmation';
 import { Etiquettes, Vide } from '../../ui/Puces';
 import { GroupeFormulaire } from './GroupeFormulaire';
+import { FicheFonction } from './FicheFonction';
 
 export function Groupes() {
   const { groupes, menus, fichesRecette, fiches, pret } = useDonnees();
@@ -59,7 +60,7 @@ export function Groupes() {
         {pret && !liste.length && <Vide icone="users" titre="Aucun groupe" texte="Rien à afficher ici" />}
         {liste.map(g => {
           const conflit = resumeAlertes(alertesGroupe(g, menus, fichesRecette, fiches));
-          const infos = [dateCourte(g.date), heureFr(g.heure), g.pax > 0 ? `${g.pax} pers.${g.enfants ? ` dont ${g.enfants} enf.` : ''}` : '', g.salle, menus.find(m => m.id === g.menu_id)?.nom ?? g.menu_nom ?? (g.niveaux.some(n => n.plats.length) ? 'Sur mesure' : '')].filter(Boolean).join(' · ');
+          const infos = [dateCourte(g.date), heureFr(g.heure), g.pax > 0 ? `${g.pax} pers.${g.enfants ? ` dont ${g.enfants} enf.` : ''}` : '', g.exterieur ? g.lieu : g.salle, menus.find(m => m.id === g.menu_id)?.nom ?? g.menu_nom ?? (g.niveaux.some(n => n.plats.length) ? 'Sur mesure' : '')].filter(Boolean).join(' · ');
           return (
             <div key={g.id} className={`fc${g.statut === 'brouillon' ? ' fc-brouillon' : ''}`} role="button" tabIndex={0} onClick={() => { setOuvert(g.id); }}
               onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOuvert(g.id); } }}>
@@ -67,6 +68,7 @@ export function Groupes() {
               {/* toujours une ligne d'étiquettes : toutes les cartes ont la même hauteur, avec ou sans allergie */}
               <div className="fc-tags">
                 {g.statut === 'brouillon' && <span className="tag tag-brouillon">Brouillon</span>}
+                {g.exterieur && <span className="tag">Extérieur</span>}
                 {conflit && <span className="tag tag-danger"><Icone nom="alert" taille={14} />{conflit}</span>}
                 {g.allergenes.length ? <Etiquettes liste={g.allergenes} effectifs={g.effectifs} /> : <span className="tag">Aucune allergie</span>}
               </div>
@@ -133,17 +135,18 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
       </div>
     }>
       <div className="fdoc fdoc-groupe">
-        <div className="fdoc-hdr"><div className="fdoc-sur">Fiche groupe</div><div className="fdoc-nom">{g.nom}</div>
-          <div className="fdoc-cles">{[dateLongue(g.date), heureFr(g.heure), libellePax(g.pax, g.enfants), g.salle, nomMenu ? `Menu ${nomMenu}` : niveaux.length ? 'Menu sur mesure' : ''].filter(Boolean).map(t => <span key={t}>{t}</span>)}</div>
+        <div className="fdoc-hdr"><div className="fdoc-sur">{g.exterieur ? 'Fiche de fonction' : 'Fiche groupe'}</div><div className="fdoc-nom">{g.nom}</div>
+          <div className="fdoc-cles">{[dateLongue(g.date), heureFr(g.heure), libellePax(g.pax, g.enfants), ...(g.exterieur ? ['Événement extérieur', g.lieu] : [g.salle]), nomMenu ? `Menu ${nomMenu}` : niveaux.length ? 'Menu sur mesure' : ''].filter(Boolean).map(t => <span key={t}>{t}</span>)}</div>
         </div>
         {g.statut === 'brouillon' && <div className="fdoc-brouillon" role="note">Brouillon — fiche non validée</div>}
         <div className="fdoc-body">
           <hr className="fdoc-sep" />
           {/* seuls les plats pas encore adaptés : un plat adapté est signalé sur sa ligne (« 1 sans viande ») */}
           <AlertesMenu alertes={alertesGroupe(g, menus, fichesRecette, fiches).filter(a => !a.adapte)} />
-          {!niveaux.length && <><div className="fdoc-ptitle">Menu</div>
+          {g.exterieur && <FicheFonction groupe={g} niveaux={niveaux} />}
+          {!g.exterieur && !niveaux.length && <><div className="fdoc-ptitle">Menu</div>
             <div className="ci-label" style={{ color: 'var(--gt)' }}>{m ? "Ce menu n'a pas encore de plats." : 'Menu sur mesure — voir les notes.'}</div></>}
-          {niveaux.map((n, i) => {
+          {!g.exterieur && niveaux.map((n, i) => {
             const convives = effectif(n, g.pax, g.enfants);
             const { total, ecart } = totalNiveau(n, convives);
             const profils = profilsDe(g.profils, n.enfant);
@@ -181,10 +184,11 @@ function GroupeDetail({ groupe: g, contact, onFermer, onModifier }: { groupe: Gr
               <Etiquettes liste={p.allergenes} />{p.regimes.map(r => <span key={r} className="fr-allerg-tag fr-regime-tag">{r}</span>)}</div>
           ))}
           {/* référent et règlement sur une même ligne : la fiche tient sur une page A4 */}
-          <div className="fdoc-ptitle">{g.referent ? 'Référent et règlement' : 'Règlement'}</div>
+          {/* fiche de fonction (cuisine) : le règlement reste à l'écran */}
+          <div className={`fdoc-ptitle${g.exterieur && !g.referent ? ' fdoc-ecran' : ''}`}>{g.referent ? <>Référent<span className={g.exterieur ? 'fdoc-ecran' : undefined}> et règlement</span></> : 'Règlement'}</div>
           <div className="fdoc-duo">
             {g.referent && <div className="fr-allerg-sub"><span className="fr-allerg-sub-lbl">Référent</span><span className="fdoc-reglement">{g.referent}</span></div>}
-            <div className="fr-allerg-sub">{g.referent && <span className="fr-allerg-sub-lbl">Règlement</span>}
+            <div className={`fr-allerg-sub${g.exterieur ? ' fdoc-ecran' : ''}`}>{g.referent && <span className="fr-allerg-sub-lbl">Règlement</span>}
               <span className={`fdoc-reglement fdoc-reglement-${g.reglement}`}>{libelleReglement(g.reglement)}
                 {peutGererGroupes && g.montant !== null && g.reglement !== 'aucun' && <span className="fdoc-ecran"> · {euros(g.montant)}</span>}</span></div>
           </div>

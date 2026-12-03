@@ -19,7 +19,7 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   const { menus, groupes, fichesRecette, fiches, recharger, journal, setSynchro } = useDonnees();
   const confirmer = useConfirmer();
   const notifier = useNotifier();
-  const id = { nom: useId(), date: useId(), heure: useId(), pax: useId(), enfants: useId(), menu: useId(), boissons: useId(), notes: useId(), referent: useId(), email: useId(), tel: useId(), montant: useId() };
+  const id = { nom: useId(), date: useId(), heure: useId(), pax: useId(), enfants: useId(), menu: useId(), boissons: useId(), notes: useId(), referent: useId(), email: useId(), tel: useId(), montant: useId(), lieu: useId(), materiel: useId() };
   const [nom, setNom] = useState(g?.nom ?? '');
   const [date, setDate] = useState(g?.date ?? aujourdhui());
   const [heure, setHeure] = useState(g?.heure ?? '');
@@ -27,6 +27,9 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   const [enfants, setEnfants] = useState(g?.enfants ? String(g.enfants) : '');
   const nbEnfants = Math.max(0, Math.floor(Number(enfants) || 0));
   const [salle, setSalle] = useState(g?.salle || SALLES[0]);
+  const [exterieur, setExterieur] = useState(g?.exterieur ?? false);
+  const [lieu, setLieu] = useState(g?.lieu ?? '');
+  const [materiel, setMateriel] = useState(g?.materiel ?? '');
   const [menuId, setMenuId] = useState(g?.menu_id ?? '');
   const [niveaux, setNiveaux] = useState<Niveau[]>(() => (g ? marquerNombresSaisis(niveauxDuGroupe(g, menus), g.pax, g.profils, fichesRecette, fiches, g.enfants) : NIVEAUX_DE_DEPART.map(nom => ({ nom, plats: [] }))));
   const [profils, setProfils] = useState<ProfilSaisi[]>(() => (g?.profils ?? []).map(p => ({ ...p, id: p.id ?? crypto.randomUUID(), nb: String(p.nb) })));
@@ -56,7 +59,8 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
     const personnes = { profils: lignes, ...resumeProfils(lignes) };
     const donnees: Omit<Groupe, 'id'> = {
       statut: brouillon ? 'brouillon' : 'confirme',
-      nom: nom.trim(), date, heure, pax: pax.trim() ? Number(pax) : 0, enfants: enfants.trim() ? Number(enfants) : 0, salle,
+      nom: nom.trim(), date, heure, pax: pax.trim() ? Number(pax) : 0, enfants: enfants.trim() ? Number(enfants) : 0,
+      exterieur, lieu: exterieur ? lieu.trim() : '', materiel: exterieur ? materiel.trim() : '', salle: exterieur ? '' : salle,
       menu_id: menu ? menu.id : null, menu_nom: menu ? menu.nom : null,
       // niveaux du groupe (copiés du menu ou composés) ; fiches supprimées et plats libres vides écartés
       niveaux: niveauxAEnregistrer(repartis.filter(n => nbEnfants > 0 || !n.enfant), fichesRecette, lignes),
@@ -68,7 +72,7 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
     const erreur = erreurGroupe({ ...donnees, email: coord.email }, brouillon);
     if (erreur) { notifier(erreur, 'err'); return; }
     if (!brouillon && date < aujourdhui() && date !== g?.date && !await confirmer(`Cette date est passée (${dateCourte(date)}). Enregistrer quand même ?`, 'Enregistrer')) return;
-    const conflit = brouillon ? undefined : groupesEnConflit({ id: g?.id, date, heure, salle }, groupes)[0];
+    const conflit = brouillon ? undefined : groupesEnConflit({ id: g?.id, date, heure, salle, exterieur }, groupes)[0];
     if (conflit && !await confirmer(`« ${conflit.nom} » est déjà prévu dans cette salle à ${heureFr(conflit.heure)} le même jour. Enregistrer quand même ?`, 'Enregistrer')) return;
     setOccupe(true); setSynchro(true);
     try {
@@ -106,19 +110,23 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
         {(!g || g.statut === 'brouillon') && <button type="button" className="btn btn-brouillon" disabled={occupe} onClick={() => void enregistrer(true)}>Enregistrer en brouillon</button>}
         <button type="button" className="btn btn-p" disabled={occupe} onClick={() => void enregistrer()}>Enregistrer</button>
       </>}>
+      <div className="fg2"><span className="fl">Type</span>
+        <Choix libelle="Type" options={TYPES} valeur={exterieur ? 'exterieur' : 'restaurant'} onChange={v => { setExterieur(v === 'exterieur'); }} /></div>
       <div className="fg2"><label className="fl" htmlFor={id.nom}>Nom du groupe *</label>
         <input className="fi2" id={id.nom} type="text" placeholder="ex: Séminaire Dupont" value={nom} onChange={e => { setNom(e.target.value); }} /></div>
       <div className="fr">
         <div className="fg2"><label className="fl" htmlFor={id.date}>Date *</label><input className="fi2" id={id.date} type="date" value={date} onChange={e => { setDate(e.target.value); }} /></div>
-        <div className="fg2"><label className="fl" htmlFor={id.heure}>Heure d'arrivée des clients</label><input className="fi2" id={id.heure} type="time" value={heure} onChange={e => { setHeure(e.target.value); }} /></div>
+        <div className="fg2"><label className="fl" htmlFor={id.heure}>{exterieur ? "Heure de l'événement" : "Heure d'arrivée des clients"}</label><input className="fi2" id={id.heure} type="time" value={heure} onChange={e => { setHeure(e.target.value); }} /></div>
       </div>
       <div className="fr">
         <div className="pax-duo">
           <div className="fg2"><label className="fl" htmlFor={id.pax}>Nombre de personnes *</label><input className="fi2" id={id.pax} type="number" min="1" step="1" value={pax} onChange={e => { setPax(e.target.value); }} /></div>
           <div className="fg2"><label className="fl" htmlFor={id.enfants}>Dont enfants</label><input className="fi2" id={id.enfants} type="number" min="0" step="1" placeholder="0" value={enfants} onChange={e => { saisirEnfants(e.target.value); }} /></div>
         </div>
-        <div className="fg2"><span className="fl">Salle</span>
-          <Choix libelle="Salle" options={liste(SALLES, salle).map(s => ({ valeur: s, libelle: s }))} valeur={salle} onChange={setSalle} /></div>
+        {exterieur
+          ? <div className="fg2"><label className="fl" htmlFor={id.lieu}>Lieu</label><input className="fi2" id={id.lieu} type="text" autoComplete="off" placeholder="ex: 12 rue Mouffetard, Paris" value={lieu} onChange={e => { setLieu(e.target.value); }} /></div>
+          : <div className="fg2"><span className="fl">Salle</span>
+              <Choix libelle="Salle" options={liste(SALLES, salle).map(s => ({ valeur: s, libelle: s }))} valeur={salle} onChange={setSalle} /></div>}
       </div>
       <div className="fsect">Référent du groupe</div>
       <div className="fg2"><label className="fl" htmlFor={id.referent}>Nom du référent</label>
@@ -133,7 +141,9 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
       <Profils profils={profils} avecEnfants={nbEnfants > 0} onChange={setProfils} />
       <div className="fg2"><label className="fl" htmlFor={id.menu}>Menu choisi</label>
           <Selecteur id={id.menu} options={[{ valeur: '', libelle: 'Sur mesure' }, ...menus.filter(m => !estMenuEnfant(m.nom) || m.id === menuId).map(m => ({ valeur: m.id, libelle: m.nom }))]} valeur={menuId} onChange={v => void choisirMenu(v)} /></div>
-      <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} enfants={nbEnfants} personnes={personnes} onChange={setNiveaux} />
+      <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} enfants={nbEnfants} personnes={personnes} exterieur={exterieur} onChange={setNiveaux} />
+      {exterieur && <div className="fg2"><label className="fl" htmlFor={id.materiel}>Matériel à prévoir</label>
+        <textarea className="fta" id={id.materiel} rows={6} placeholder={'Une ligne par objet, ex:\n2 plaques à induction\n40 assiettes'} value={materiel} onChange={e => { setMateriel(e.target.value); }} /></div>}
       <div className="fg2"><label className="fl" htmlFor={id.boissons}>Boissons précommandées</label>
         <textarea className="fta" id={id.boissons} placeholder="ex: 3 magnums de Chablis, 2 bouteilles de Saint-Joseph, eaux et cafés" value={boissons} onChange={e => { setBoissons(e.target.value); }} /></div>
       <div className="fg2" style={{ marginTop: '1.25rem' }}><span className="fl">Règlement</span>
@@ -209,6 +219,8 @@ function Profils({ profils, avecEnfants, onChange }: { profils: ProfilSaisi[]; a
   );
 }
 
+const TYPES = [{ valeur: 'restaurant', libelle: 'Au restaurant' }, { valeur: 'exterieur', libelle: 'Événement extérieur' }] as const;
+
 const NIVEAUX_DE_DEPART = ['Entrée', 'Plat', 'Dessert'];
 
 /**
@@ -217,7 +229,7 @@ const NIVEAUX_DE_DEPART = ['Entrée', 'Plat', 'Dessert'];
  * `affiches` = les mêmes niveaux avec les nombres calculés ; les modifications s'écrivent dans `niveaux` (mêmes positions).
  * Avec des enfants, leurs niveaux (menu enfant) suivent ceux des adultes ; chaque public a ses nombres et ses allergies.
  */
-function Niveaux({ niveaux, affiches, pax, enfants, personnes, onChange }: { niveaux: Niveau[]; affiches: Niveau[]; pax: number; enfants: number; personnes: Profil[]; onChange: (n: Niveau[]) => void }) {
+function Niveaux({ niveaux, affiches, pax, enfants, personnes, exterieur, onChange }: { niveaux: Niveau[]; affiches: Niveau[]; pax: number; enfants: number; personnes: Profil[]; exterieur: boolean; onChange: (n: Niveau[]) => void }) {
   const { fichesRecette, fiches } = useDonnees();
   const [choix, setChoix] = useState<Record<number, string>>({});
   const [libres, setLibres] = useState<Record<number, string>>({});
@@ -322,10 +334,12 @@ function Niveaux({ niveaux, affiches, pax, enfants, personnes, onChange }: { niv
 
   return (
     <>
-      <div className="fsect niv-section">Niveaux du menu
+      <div className="fsect niv-section">{exterieur ? 'Plats à emporter' : 'Niveaux du menu'}
         {concernes && <span className={`niv-etat${aChoisir ? '' : ' niv-etat-ok'}`} role="status">
           <Icone nom={aChoisir ? 'alert' : 'check'} taille={14} />{aChoisir ? (aChoisir > 1 ? `${aChoisir} plats adaptés à choisir` : '1 plat adapté à choisir') : 'Tout est adapté'}</span>}</div>
-      <p className="niv-aide">Un temps à un seul plat se compte tout seul ; un nombre tapé à la main est gardé. Les plats à adapter se choisissent juste sous le plat concerné.</p>
+      <p className="niv-aide">{exterieur
+        ? 'Le nombre devant un plat est son nombre de portions : la fiche de fonction calcule les quantités à emporter. Un niveau à un seul plat se compte tout seul.'
+        : 'Un temps à un seul plat se compte tout seul ; un nombre tapé à la main est gardé. Les plats à adapter se choisissent juste sous le plat concerné.'}</p>
       {visibles.map(({ n, i }) => {
         const convives = effectif(n, pax, enfants);
         const { total, ecart } = totalNiveau(n, convives);
@@ -416,7 +430,7 @@ function Niveaux({ niveaux, affiches, pax, enfants, personnes, onChange }: { niv
                 </div>
               );
             })}
-            {total > 0 && <div className={`niv-total${ecart ? ' niv-ecart' : ''}`} role="note">
+            {total > 0 && !exterieur && <div className={`niv-total${ecart ? ' niv-ecart' : ''}`} role="note">
               Total : {total}{convives > 0 ? ` / ${convives}` : ''} {n.enfant ? 'enfants' : 'pers.'}{ecart < 0 ? ` — il manque ${-ecart}` : ecart > 0 ? ` — ${ecart} de trop` : ''}</div>}
             <div className="niv-ajout">
               <Selecteur style={{ flex: 1 }} libelle={`Fiche recette à ajouter (${nom})`} vide={recettes.length ? undefined : 'Aucune fiche recette'}

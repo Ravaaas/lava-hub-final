@@ -47,6 +47,9 @@ export interface Database {
         heure: string | null;
         pax: number;
         enfants: number;
+        exterieur: boolean | null;
+        lieu: string;
+        materiel: string;
         salle: string | null;
         source: string | null;
         menu_id: string | null;
