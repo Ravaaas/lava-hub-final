@@ -371,6 +371,8 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .fdoc-table.fdoc-emporter tbody td:nth-child(2),.fdoc-table.fdoc-emporter tbody td:nth-child(3){text-align:right}
 .fdoc-table.fdoc-emporter tbody td:nth-child(2){color:#6B5C5C}
 .fdoc-table.fdoc-emporter tbody td:nth-child(3){color:#221818;font-weight:700}
+.fdoc-table.fdoc-vierge tbody td{height:2.6rem;background:#fff;border-bottom:1px solid #CDB9B9}
+.fdoc-table.fdoc-vierge tbody td+td{border-left:1px solid #EDD8D8}
 .fdoc-ptitle.fdoc-plat span:first-child{min-width:0}
 .fdoc-ptitle.fdoc-plat .fdoc-total{white-space:nowrap}
 @media screen and (max-width:600px){
@@ -752,6 +754,8 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-groupe .fdoc-enfant+.fdoc-ptitle{margin-top:1mm}
   .fdoc-groupe .fdoc-emporter tbody td{font-size:8.75pt;padding:0.6mm 2.5mm}
   .fdoc-groupe .fdoc-emporter th:last-child{width:9mm}
+  .fdoc-groupe .fdoc-vierge{break-inside:avoid}
+  .fdoc-groupe .fdoc-vierge tbody td{height:7mm}
   .fdoc-case{width:3.2mm;height:3.2mm}
   .fdoc-materiel{grid-template-columns:1fr 1fr;gap:1mm 6mm}
   .fdoc-materiel li{font-size:9pt;break-inside:avoid}

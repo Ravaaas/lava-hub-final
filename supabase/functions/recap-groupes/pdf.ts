@@ -2,7 +2,7 @@
 // avec la même marge haute de 4 cm (papier à en-tête) et les mêmes marges de 14 mm sur les côtés.
 // Polices standard Helvetica : les caractères hors alphabet latin (émojis…) sont retirés.
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type RGB } from "npm:pdf-lib@1.17.1";
-import type { FicheGroupe } from "./domaine.ts";
+import { LIGNES_VIERGES, type FicheGroupe } from "./domaine.ts";
 
 const hex = (h: string): RGB => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
 const RED = hex("#B5433C"), INK = hex("#221818"), MUTE = hex("#6B5C5C"), LINE = hex("#E3CFCF"), ZEBRA = hex("#F5ECEC"), WHITE = hex("#FFFFFF"),
@@ -169,15 +169,19 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
     for (const p of g.emporter) {
       const mention = [p.portions === null ? "portions à préciser" : p.portions > 1 ? "portions" : "portion", p.portionMenu ? "portion menu" : ""].filter(Boolean).join(" · ").toUpperCase();
       const nom = couper(simple((p.portions === null ? p.nom : `${p.portions} × ${p.nom}`).toUpperCase(), B), MR - ML - larg(mention, 7.5, B) - 12, 9);
-      place(nom.length * 11.5 + 12 + 34);
+      const VIERGE = 20;   // hauteur d'une ligne à remplir à la main
+      // titre gardé avec la première ligne ; un tableau à remplir reste d'un seul tenant
+      place(nom.length * 11.5 + 12 + (p.elements.length ? 34 : 15 + LIGNES_VIERGES * VIERGE));
       y -= 8;
       nom.forEach((l, k) => { y -= 11.5; dessinerLigne(l, ML, y, 9, RED); if (k === 0) droite(mention, MR, y, 7.5, B, MUTE); });
       y -= 5; trait(y, 0.7, LINE);
+      y -= 11; texte("À emporter", ML + 6, y, 7.5, B, MUTE); droite("Par portion", XP, y, 7.5, B, MUTE); droite("Total + 10 %", XTOT, y, 7.5, B, MUTE); y -= 4;
       if (!p.elements.length) {
-        y -= 13; texte(p.fiche ? "La fiche recette ne liste aucun élément." : "Plat sans fiche recette : lister ses éléments dans le matériel ou les notes.", ML, y, 9, R, MUTE); y -= 3;
+        const haut = y;
+        for (let i = 0; i < LIGNES_VIERGES; i++) { y -= VIERGE; trait(y, 0.6, BOX_OK); caseVide(XC, y + 6); }
+        for (const x of [XP - 62, XTOT - 72]) page.drawLine({ start: { x, y: haut }, end: { x, y }, thickness: 0.5, color: ROW });
         continue;
       }
-      y -= 11; texte("À emporter", ML + 6, y, 7.5, B, MUTE); droite("Par portion", XP, y, 7.5, B, MUTE); droite("Total", XTOT, y, 7.5, B, MUTE); y -= 4;
       p.elements.forEach((e, i) => {
         const lignes = couper(simple(e.nom), LARG, 9);
         const h = lignes.length * 11.5 + 5;

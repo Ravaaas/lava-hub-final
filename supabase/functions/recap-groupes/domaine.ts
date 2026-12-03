@@ -361,26 +361,33 @@ export function mangeursDe(n: Niveau, p: PlatCompte, profils: readonly Profil[],
 // ── Événement extérieur : la fiche de fonction (app/src/domain/evenement.ts) ──
 export type Portion = "carte" | "menu";
 const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
+/** Marge emportée : les totaux sont majorés de 10 % et toujours arrondis au-dessus (`pas` : 1 = à l'unité, 100 = au centième). */
+const majore = (v: number, pas = 1): number => Math.ceil((v * 11 * pas) / 10 - 1e-9) / pas;
+/** Lignes laissées à remplir à la main sous un plat sans éléments. */
+export const LIGNES_VIERGES = 6;
 
-/** Total d'un élément pour `n` portions : « 100G » × 40 = « 4 kg ». Grammage vide = « à définir » ; illisible = « 40 × … ». */
+/** Total à emporter pour `n` portions, marge de 10 % comprise : « 100G » × 40 = « 4,4 kg ». Grammage vide = « à définir » ; illisible = « 44 × … ». */
 export function totalElement(grammage: string, n: number | null): string {
   const g = grammage.trim();
   if (!g) return 'à définir';
   if (/^pm$/i.test(g)) return 'pm';
   if (n === null) return '—';
   const m = /^(\d+(?:[.,]\d+)?)\s*(\p{L}*)\.?$/u.exec(g);
-  if (!m) return `${n} × ${g}`;
+  if (!m) return `${majore(n)} × ${g}`;
   const v = Number((m[1] ?? '').replace(',', '.')) * n;
   const unite = m[2] ?? '';
   const u = unite.toLowerCase();
-  if (!u) return nombre(v);
-  if (u === 'g' || u === 'gr') return v >= 1000 ? `${nombre(v / 1000)} kg` : `${nombre(v)} g`;
-  if (u === 'kg') return `${nombre(v)} kg`;
-  if (u === 'ml') return v >= 1000 ? `${nombre(v / 1000)} L` : `${nombre(v)} ml`;
-  if (u === 'cl') return v >= 100 ? `${nombre(v / 100)} L` : `${nombre(v)} cl`;
-  if (u === 'l') return `${nombre(v)} L`;
-  if (['p', 'pce', 'pcs', 'pièce', 'pièces', 'piece', 'pieces'].includes(u)) return `${nombre(v)} pce`;
-  return `${nombre(v)} ${unite}`;
+  const entier = majore(v);
+  // à partir de 1 000 g ou ml (100 cl) : en kg ou en litres, arrondi au centième supérieur
+  const gros = (seuil: number, grande: string, petite: string) => (entier >= seuil ? `${nombre(majore(v / seuil, 100))} ${grande}` : `${entier} ${petite}`);
+  if (!u) return String(entier);
+  if (u === 'g' || u === 'gr') return gros(1000, 'kg', 'g');
+  if (u === 'kg') return `${nombre(majore(v, 100))} kg`;
+  if (u === 'ml') return gros(1000, 'L', 'ml');
+  if (u === 'cl') return gros(100, 'L', 'cl');
+  if (u === 'l') return `${nombre(majore(v, 100))} L`;
+  if (['p', 'pce', 'pcs', 'pièce', 'pièces', 'piece', 'pieces'].includes(u)) return `${entier} pce`;
+  return `${entier} ${unite}`;
 }
 
 export interface ElementAEmporter { nom: string; parPortion: string; total: string }
