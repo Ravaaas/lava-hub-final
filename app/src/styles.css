@@ -754,14 +754,14 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-groupe .fdoc-sep{margin:2mm 0 2.5mm}
   .fdoc-groupe .fdoc-enfant{margin-top:3mm;padding-top:1.2mm;font-size:9pt}
   .fdoc-groupe .fdoc-enfant+.fdoc-ptitle{margin-top:1mm}
-  .fdoc-groupe .fdoc-emporter tbody td{font-size:8.75pt;padding:0.6mm 2.5mm}
+  .fdoc-groupe .fdoc-emporter tbody td{font-size:8.75pt;padding:0.4mm 2.5mm}
   .fdoc-groupe .fdoc-emporter th:last-child{width:9mm}
   .fdoc-groupe .fdoc-vierge{break-inside:avoid}
-  .fdoc-groupe .fdoc-vierge tbody td{height:7mm}
+  .fdoc-groupe .fdoc-vierge tbody td{height:6mm}
   .fdoc-case{width:3.2mm;height:3.2mm}
   .fdoc-materiel{grid-template-columns:1fr 1fr;gap:1mm 6mm}
   .fdoc-materiel li{font-size:9pt;break-inside:avoid}
-  .fdoc-materiel li.fdoc-ligne{min-height:7mm}
+  .fdoc-materiel li.fdoc-ligne{min-height:6mm}
   .fdoc-brouillon{margin:2mm 0 0;padding:0.8mm 2.5mm;font-size:7.5pt;border-radius:1.5mm}
   .alerte-menu{margin:0 0 2.5mm;padding:1.5mm 3mm;border-radius:2mm;font-size:8.5pt;line-height:1.35;break-inside:avoid}
   .alerte-menu-titre{font-size:7.5pt;margin-bottom:0.8mm}

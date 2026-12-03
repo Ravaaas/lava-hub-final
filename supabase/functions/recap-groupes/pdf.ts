@@ -169,7 +169,7 @@ export async function fichePdf(g: FicheGroupe, fichier: string): Promise<Uint8Ar
     for (const p of g.emporter) {
       const mention = [p.portions === null ? "portions à préciser" : p.portions > 1 ? "portions" : "portion", p.portionMenu ? "portion menu" : ""].filter(Boolean).join(" · ").toUpperCase();
       const nom = couper(simple((p.portions === null ? p.nom : `${p.portions} × ${p.nom}`).toUpperCase(), B), MR - ML - larg(mention, 7.5, B) - 12, 9);
-      const VIERGE = 20;   // hauteur d'une ligne à remplir à la main
+      const VIERGE = 18;   // hauteur d'une ligne à remplir à la main
       // titre gardé avec la première ligne ; un tableau à remplir reste d'un seul tenant
       place(nom.length * 11.5 + 12 + (p.elements.length ? 34 : 15 + LIGNES_VIERGES * VIERGE));
       y -= 8;
