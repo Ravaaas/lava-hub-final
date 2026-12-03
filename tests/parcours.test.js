@@ -1132,8 +1132,9 @@ scenario('Groupes événement extérieur', {}, async (a, page) => {
   check('événement extérieur : enregistré avec lieu, matériel et sans salle', e && e.corps.exterieur === true && e.corps.lieu === 'Mairie du 5e' && e.corps.salle === '' && e.corps.materiel.includes('40 assiettes') && e.corps.niveaux[0].plats[0].qte === 40, JSON.stringify(e && e.corps));
   check('liste : étiquette « Extérieur » et lieu', await a.attend('Cocktail Mairie') && await a.voit('Extérieur') && await a.voit('Mairie du 5e'));
   await a.clic('Cocktail Mairie');
-  check('fiche de fonction : éléments à emporter avec leurs totaux', await a.attend('Fiche de fonction') && await a.enOrdre(['40 × CASSOLETTE DE SAINT-JACQUES', 'Total + 10 %', 'VELOUTÉ CURRY', '80g', '3,52 kg', 'CROUSTILLANT SARRASIN', '20g', '880 g', 'Herbes fraîches', 'à définir']), (await a.texte()).slice(0, 700));
+  check('fiche de fonction : éléments à emporter avec leurs totaux', await a.attend('Fiche de fonction') && await a.enOrdre(['40 × CASSOLETTE DE SAINT-JACQUES', 'Total', 'VELOUTÉ CURRY', '80g', '3,52 kg', 'CROUSTILLANT SARRASIN', '20g', '880 g', 'Herbes fraîches', 'à définir']), (await a.texte()).slice(0, 700));
   check('fiche de fonction : lignes à remplir sous un plat sans éléments', await a.voit('Gougères maison') && await page.evaluate(() => document.querySelectorAll('.fdoc-vierge tbody tr').length) === 6);
+  check('fiche de fonction : lignes laissées sous le matériel, sans mention « + 10 % »', await page.evaluate(() => document.querySelectorAll('.fdoc-materiel li.fdoc-ligne').length) === 10 && !(await a.voit('+ 10 %')));
   check('fiche de fonction : matériel à prévoir', await a.enOrdre(['Matériel à prévoir', '2 plaques à induction', '40 assiettes']));
 });
 
