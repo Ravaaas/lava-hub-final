@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-03",
+    titre: "Allergènes comparés à Yokitup",
+    desc: "Config > Yokitup signale chaque fiche technique dont les allergènes diffèrent de la recette Yokitup du même nom, sous-recettes comprises (exemple : le Philadelphia de la BROCAMOLE). Le Hub ne corrige rien tout seul : la fiche se corrige dans Fiches techniques, puis la fiche allergènes se réimprime."
+  },
+  {
+    date: "2026-12-03",
     titre: "Fiche de fonction : marge de 10 % et lignes à remplir",
     desc: "Les totaux à emporter sont majorés de 10 % et arrondis au-dessus (le grammage d'une portion ne change pas). Un plat sans éléments (écrit à la main ou sans liste dans sa fiche recette) a des lignes vides à remplir à la main sur la feuille ; d'autres lignes sont laissées sous le matériel à prévoir.",
   },

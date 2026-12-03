@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { FicheRecette } from '../../domain/types';
 import { comparer, grammageYk, libelleVersion, lignesAReprendre, nbEcarts, platsYokitup, portionDeVersion, proposerLiens, reprendreGrammages, compteRelies, trierRelies, versionDeReference, type LigneComparaison, type PlatYk, type TriRelies } from '../../domain/yokitup';
 import { diffFicheRecette } from '../../domain/fichesRecette';
+import { ecartsAllergenes } from '../../domain/allergenesYokitup';
 import { compareFr, heureFr, pluriel } from '../../domain/texte';
 import { chargerYokitup, delier, enregistrerElements, lireYokitup, relier, type DonneesYokitup } from '../../db/yokitup';
 import { useDonnees } from '../../etat/Donnees';
@@ -60,6 +61,7 @@ export function Yokitup() {
     return { p, fr, nom: fr?.nom ?? p.plat, ecarts: fr ? nbEcarts(comparer(fr, versionDeReference(p, fr), fiches)) : null };
   }), tri);
   const compte = compteRelies(relies);
+  const ecartsAll = ecartsAllergenes(fiches, d.allergenes);
 
   return (
     <>
@@ -79,6 +81,32 @@ export function Yokitup() {
             : 'Aucune lecture pour le moment.'}
         </p>
       </div>
+
+      {ecartsAll.length > 0 && (
+        <div className="cs">
+          <div className="cs-title">Allergènes différents de Yokitup ({ecartsAll.length})</div>
+          <p className="ph-sub" style={{ marginBottom: '0.5rem', lineHeight: 1.6 }}>
+            Fiches techniques comparées à la recette Yokitup du même nom, sous-recettes comprises. Le Hub ne change rien tout seul :
+            corrige la fiche dans Fiches techniques (ou la recette dans Yokitup), puis réimprime la fiche allergènes.
+          </p>
+          <div className="cl">
+            {ecartsAll.map(e => (
+              <div key={e.fiche.id} className="ci" style={{ flexWrap: 'wrap', gap: '0.5rem' }}>
+                <span className="ci-label" style={{ flex: '1 1 260px' }}>
+                  {e.fiche.nom}
+                  <span style={{ display: 'block', fontSize: 13, color: 'var(--ink2)' }}>
+                    Hub : {e.fiche.allergenes.join(', ') || 'aucun'} · Yokitup : {e.yokitup.allergenes.join(', ') || 'aucun'}{e.yokitup.traces.length ? ` (traces : ${e.yokitup.traces.join(', ')})` : ''}
+                  </span>
+                </span>
+                <span style={{ display: 'flex', gap: '0.4rem', flexWrap: 'wrap' }}>
+                  {e.manquants.length > 0 && <span className="tag tag-danger">Manque dans le Hub : {e.manquants.join(', ')}</span>}
+                  {e.enPlus.length > 0 && <span className="tag">Absent de Yokitup : {e.enPlus.join(', ')}</span>}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {libres.length > 0 && (
         <div className="cs">

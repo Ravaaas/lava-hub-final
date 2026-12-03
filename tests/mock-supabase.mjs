@@ -58,6 +58,7 @@ function donneesDeDepart() {
     yokitup_recettes: [],
     yokitup_liens: [],
     yokitup_synchros: [],
+    yokitup_allergenes: [],
     // Ratio (admin seulement) : coûts calculés par la fonction « yokitup », règles, budgets et prix de la carte (vides : valeurs de départ)
     yokitup_couts: [],
     ratio_regles: [],
@@ -81,6 +82,12 @@ const RECETTES_YOKITUP = [
 
 // Coûts que la fonction « yokitup » simulée calcule (€ HT par portion) : la cassolette Menu (3,90 €) dépasse le Temps 3 du 5 temps (3,80 € après perte),
 // et le 5 temps entier (la cassolette à chaque temps : 19,50 €) dépasse ses 14,25 € de budgets après perte.
+// Allergènes que la fonction « yokitup » simulée calcule (sous-recettes comprises) : le VELOUTÉ CURRY de Yokitup contient aussi
+// du Gluten (oublié sur la fiche du Hub), et sa fiche dit Céleri, que Yokitup n'a pas ; le CROUSTILLANT SARRASIN est identique.
+const ALLERGENES_YOKITUP = [
+  { id: 'ykf1', nom: 'VELOUTE CURRY', allergenes: ['Gluten', 'Lactose'], traces: [] },
+  { id: 'ykf2', nom: 'CROUSTILLANT SARRASIN', allergenes: ['Gluten'], traces: ['Sésame'] },
+];
 const COUTS_YOKITUP = [
   { recette_id: 'yk1', cout: 4.2, manquants: [] },
   { recette_id: 'yk2', cout: 3.9, manquants: [] },
@@ -142,7 +149,7 @@ export function creerBase(options = {}) {
     const r = role();
     if (!r) return false;
     if (table === 'audit_log') return true;
-    if (table === 'yokitup_recettes' || table === 'yokitup_synchros' || table === 'yokitup_couts') return false;   // remplies par la fonction « yokitup » seulement
+    if (table === 'yokitup_recettes' || table === 'yokitup_synchros' || table === 'yokitup_couts' || table === 'yokitup_allergenes') return false;   // remplies par la fonction « yokitup » seulement
     if (table === 'groupes' || table === 'groupes_contacts') return r === 'admin' || r === 'salle';
     if (table === 'allergenes_imprimes') return true;   // la personne qui imprime solde l'alerte
     if (table === 'perso_saisies') return r === 'admin' || (r === 'cuisine' && !valide(ligne.date));
@@ -234,6 +241,7 @@ export function creerBase(options = {}) {
       }
       db.yokitup_recettes = JSON.parse(JSON.stringify(yokitup.recettes));
       db.yokitup_couts = JSON.parse(JSON.stringify(COUTS_YOKITUP.filter(c => yokitup.recettes.some(r => r.id === c.recette_id))));
+      db.yokitup_allergenes = JSON.parse(JSON.stringify(ALLERGENES_YOKITUP));
       const plats = new Set(yokitup.recettes.map(r => r.plat)).size;
       db.yokitup_synchros.unshift({ id: db.yokitup_synchros.length + 1, le: new Date().toISOString(), par: 'Alexandre', recettes: yokitup.recettes.length, ok: true, message: `${plats} plats` });
       return repondre(req, 200, { ok: true, recettes: yokitup.recettes.length, plats });
