@@ -46,7 +46,13 @@ export interface FicheRecette {
   photo?: string | null;
 }
 
-export type Plat = { frId: string } | { texte: string };
+/**
+ * Recette « event » de Yokitup choisie pour un groupe, recopiée dans le plat : nom des ingrédients avec leur quantité,
+ * allergènes et traces, quantité produite (« 1 pièce », « 95 kg »). Rafraîchie depuis Yokitup à chaque chargement.
+ */
+export interface PlatEvent { id: string; pour: string; allergenes: string[]; traces: string[]; elements: { nom: string; grammage: string }[] }
+/** Plat : fiche recette du Hub, ou plat écrit (plat libre, ou recette event de Yokitup quand `event` est là). */
+export type Plat = { frId: string } | { texte: string; event?: PlatEvent };
 export interface Service { nom: string; plats: Plat[] }
 export interface Menu { id: string; nom: string; services: Service[] }
 /** Plat d'un groupe : le nombre commandé à l'avance (null = pas encore connu). */

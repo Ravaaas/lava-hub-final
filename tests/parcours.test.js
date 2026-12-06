@@ -409,6 +409,28 @@ scenario('Fiches recette', {}, async (a, page) => {
   check('suppression', sup && sup.filtre.id === 'eq.r2');
 });
 
+scenario('Fiches recette — Event', {}, async (a, page) => {
+  check('connexion cuisine', await a.connexion('Cuisine', 'Hugo PETIT'));
+  await a.onglet('Fiche Recette');
+  await a.clic('Event');
+  check('onglet Event : recettes event de Yokitup, par nom, avec leur lot et leurs allergènes', await a.attend('2 recettes event') && await a.enOrdre(['BROCHE LYON', '2 ingrédients · Pour 95 kg', 'Soja', 'LANGOUSTINE TASTE OF PARIS 2026', '3 ingrédients · Pour 1 pièce', 'Crustacé'])
+    && !(await a.voit('CASSOLETTE DE SAINT-JACQUES')), (await a.texte()).slice(0, 400));
+  check('onglet Event : pas de création de fiche', !(await a.existe('Nouvelle fiche recette')));
+  await a.remplir('Rechercher…', 'langou');
+  check('recherche', await a.attendPlus('BROCHE LYON') && await a.voit('LANGOUSTINE TASTE OF PARIS 2026'));
+  await a.clic('LANGOUSTINE TASTE OF PARIS 2026');
+  check('fiche : allergènes et traces calculés par Yokitup', await a.attend('Recette event') && await a.enOrdre(['Allergènes', 'Crustacé', 'Lactose', 'Traces', 'Gluten']));
+  check('fiche : ingrédients, allergènes et quantités, sous-recette signalée', await a.enOrdre(['Ingrédients', 'pour 1 pièce', 'LANGOUSTINE', 'Crustacé', '1 pièce', 'CREME HERBE TASTE OF PARIS · sous-recette', 'Lactose', '15 g', 'PAIN PANKO', 'traces de gluten', '5 g']), (await a.texte()).slice(0, 600));
+  check('fiche : modifiable seulement dans Yokitup', await a.voit('pour la modifier, la changer dans Yokitup') && !(await a.existe('Modifier')) && !(await a.existe('Supprimer')));
+  const imp = await a.imprime('Imprimer');
+  check('impression : la fiche seule, sans la note écran', imp.n === 1 && imp.texte.includes('recette event') && imp.texte.includes('langoustine taste of paris 2026') && imp.texte.includes('15 g')
+    && !imp.texte.includes('retour') && !imp.texte.includes('broche lyon') && !imp.texte.includes('changer dans yokitup'), imp.texte.slice(0, 300));
+  await page.emulateMediaType('print');
+  const a4 = await a.feuilleA4();
+  await page.emulateMediaType(null);
+  check('impression : une page A4, 4 cm en haut', a4.pages === 1 && a4.margeHaute === '40mm' && !a4.paysage, JSON.stringify(a4));
+});
+
 scenario('Menus', {}, async (a) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Menus');
@@ -1158,6 +1180,40 @@ scenario('Groupes événement extérieur', {}, async (a, page) => {
   check('fiche de fonction : lignes à remplir sous un plat sans éléments', await a.voit('Gougères maison') && await page.evaluate(() => document.querySelectorAll('.fdoc-vierge tbody tr').length) === 6);
   check('fiche de fonction : lignes laissées sous le matériel, sans mention « + 10 % »', await page.evaluate(() => document.querySelectorAll('.fdoc-materiel li.fdoc-ligne').length) === 10 && !(await a.voit('+ 10 %')));
   check('fiche de fonction : matériel à prévoir', await a.enOrdre(['Matériel à prévoir', '2 plaques à induction', '40 assiettes']));
+});
+
+scenario('Groupes — recettes event', {}, async (a) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  await a.clic('Événement extérieur');
+  await a.remplir('Nom du groupe', 'Taste of Paris'); await a.remplir('Nombre de personnes', '40'); await a.remplir('Lieu', 'Grand Palais');
+  await a.clic('Ajouter une personne'); await a.clic('Gluten');
+  await a.clic('Fiche recette à ajouter (Entrée)');
+  check('liste : fiches recette puis recettes event, lot indiqué', await a.enOrdre(['Fiches recette', 'CASSOLETTE DE SAINT-JACQUES', 'Recettes event', 'BROCHE LYON (95 kg)', 'LANGOUSTINE TASTE OF PARIS 2026']), (await a.texte()).slice(0, 900));
+  await a.option('LANGOUSTINE TASTE OF PARIS 2026');
+  await a.clic('Recette', 0);
+  check('recette event ajoutée : sa trace de gluten est signalée pour la personne allergique', await a.attend('LANGOUSTINE TASTE OF PARIS 2026') && await a.attend('1 plat adapté à choisir'), (await a.texte()).slice(0, 900));
+  await a.clic('Enregistrer');
+  const e = await a.attendEcriture('groupes', 'POST');
+  const plat = e && e.corps.niveaux[0].plats[0];
+  check('enregistré : la recette event et ses allergènes recopiés dans le plat', plat && plat.text === 'LANGOUSTINE TASTE OF PARIS 2026' && plat.event.id === 'ev1' && plat.event.pour === '1 pièce'
+    && plat.event.allergenes.join() === 'Crustacé,Lactose' && plat.event.traces.join() === 'Gluten' && plat.event.elements.map(x => x.grammage).join() === '1 pièce,15 g,5 g', JSON.stringify(plat));
+  check('liste : conflit signalé sur la carte du groupe', await a.attend('Taste of Paris') && await a.voit('Conflit : LANGOUSTINE TASTE OF PARIS 2026 (Gluten)'));
+  await a.clic('Taste of Paris');
+  // 39 portions : la personne allergique au gluten (trace) aura un autre plat
+  check('fiche de fonction : ingrédients de la recette event à emporter, avec leurs totaux', await a.attend('Fiche de fonction') && await a.enOrdre(['39 × LANGOUSTINE TASTE OF PARIS 2026', 'LANGOUSTINE', '1 pièce', '43 pce', 'CREME HERBE TASTE OF PARIS', '15 g', '644 g', 'PAIN PANKO', '5 g', '215 g']), (await a.texte()).slice(0, 900));
+});
+
+scenario('Groupes — recette event mise à jour par Yokitup', {}, async (a, page, base) => {
+  base.db.groupes.push({ id: 'g9', nom: 'Lyon Street Food', date: jourLocal(3), heure: '12:00', pax: 100, exterieur: true, lieu: 'Lyon', salle: '', menu_id: null, menu_nom: null, allergenes: 'Soja', regimes: '', notes: '',
+    profils: [{ id: 'p1', nb: 2, allergenes: ['Soja'], regimes: [] }],
+    niveaux: [{ nom: 'Plat', plats: [{ text: 'BROCHE LYON', qte: 1, event: { id: 'ev2', pour: '95 kg', allergenes: [], traces: [], elements: [{ nom: 'HAUT DE CUISSE', grammage: '60 kg' }] } }] }] });
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.onglet('Groupes');
+  check('allergènes relus dans Yokitup : le soja ajouté depuis le choix est signalé', await a.attend('Lyon Street Food') && await a.voit('Conflit : BROCHE LYON (Soja)'), (await a.texte()).slice(0, 600));
+  await a.clic('Lyon Street Food');
+  check('fiche de fonction : recette en lot, quantités du lot sans totaux', await a.attend('Fiche de fonction') && await a.enOrdre(['BROCHE LYON', 'recette pour 95 kg', 'HAUT DE CUISSE', '60 kg', '—', 'LAQUAGE LYON', '5 kg']), (await a.texte()).slice(0, 700));
 });
 
 scenario('Groupes repère A', {}, async (a) => {

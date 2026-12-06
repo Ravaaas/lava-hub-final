@@ -1,7 +1,8 @@
 // Événement extérieur : la fiche de fonction des cuisiniers. Pour chaque plat, les éléments de sa fiche recette à emporter,
 // avec le grammage d'une portion et le total pour le nombre de portions.
 // Copiée dans supabase/functions/recap-groupes/domaine.ts (email du lundi) : en changer une, changer l'autre.
-import type { Fiche, FicheRecette, Menu, Niveau, Portion } from './types';
+import type { Fiche, FicheRecette, Menu, Niveau, PlatEvent, Portion } from './types';
+import { estUnitaire } from './events';
 import { aPortionMenu, elementsResolus, grammageDe } from './fichesRecette';
 import { clePlat, platAffiche, platsCommandes } from './menus';
 
@@ -38,15 +39,19 @@ export function totalElement(grammage: string, n: number | null): string {
 }
 
 export interface ElementAEmporter { nom: string; parPortion: string; total: string }
-/** `portions` null = nombre pas encore saisi ; `fiche` faux = plat écrit à la main, sans liste d'éléments. */
-export interface PlatAEmporter { nom: string; portions: number | null; portionMenu: boolean; fiche: boolean; elements: ElementAEmporter[] }
+/**
+ * `portions` null = nombre pas encore saisi ; `fiche` faux = plat écrit à la main, sans liste d'éléments.
+ * Recette event de Yokitup : ses ingrédients ; `lot` = ce que produit la recette quand ce n'est pas une portion (« 95 kg ») :
+ * ses quantités valent pour ce lot, les totaux ne sont alors pas calculés.
+ */
+export interface PlatAEmporter { nom: string; portions: number | null; portionMenu: boolean; fiche: boolean; elements: ElementAEmporter[]; lot?: string }
 
 /** Un menu choisi (hors Carte du soir) se sert en portions Menu ; sur mesure ou à la carte, en portions Carte. */
 export const portionDuMenu = (menu: Pick<Menu, 'nom'> | undefined): Portion => (menu && menu.nom.trim().toLowerCase() !== 'carte du soir' ? 'menu' : 'carte');
 
 /** Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter. */
 export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette[], fiches: readonly Fiche[], pax: number, portion: Portion): PlatAEmporter[] {
-  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined }>();
+  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined; event: PlatEvent | undefined }>();
   for (const n of niveaux) {
     const servis = platsCommandes(n);
     for (const p of servis) {
@@ -54,11 +59,14 @@ export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette
       // seul plat de son temps et sans nombre : une portion par personne
       const q = p.qte ?? (servis.length === 1 && pax > 0 ? pax : null);
       const deja = plats.get(cle);
-      if (!deja) plats.set(cle, { nom: platAffiche(p, frs, fiches).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined });
+      if (!deja) plats.set(cle, { nom: platAffiche(p, frs, fiches).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined, event: 'texte' in p ? p.event : undefined });
       else deja.portions = deja.portions === null || q === null ? null : deja.portions + q;
     }
   }
-  return [...plats.values()].map(({ nom, portions, fr }) => ({
+  return [...plats.values()].map(({ nom, portions, fr, event }) => (event ? {
+    nom, portions, fiche: true, portionMenu: false, ...(estUnitaire(event.pour) ? {} : { lot: event.pour }),
+    elements: event.elements.map(e => ({ nom: e.nom, parPortion: e.grammage, total: estUnitaire(event.pour) ? totalElement(e.grammage, portions) : '—' })),
+  } : {
     nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && aPortionMenu(fr),
     elements: fr ? elementsResolus(fr, fiches).map(e => {
       const g = grammageDe(e.element, portion);

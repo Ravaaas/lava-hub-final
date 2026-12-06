@@ -8,6 +8,10 @@
 // de leurs ingrédients (allergenes.ts), rangés dans les ingrédients de yokitup_recettes et dans yokitup_allergenes
 // (une ligne par recette Yokitup, comparée aux fiches techniques du Hub dans Config > Yokitup).
 //
+// Recettes « event » (étiquette RECETTE EVENT : Taste of Paris, Lyon…) : copiées à part dans yokitup_events, avec la quantité
+// que la recette produit (« 95 kg ») ; affichées dans Fiches recette > Event et proposées dans les groupes.
+// Une erreur ici n'empêche pas la copie des autres recettes (message « events non lus » dans yokitup_synchros).
+//
 // Fichiers à déployer ensemble : index.ts, couts.ts et allergenes.ts.
 // À déployer une seule fois : Supabase > Edge Functions > Deploy a new function > "Via Editor", nom : yokitup.
 // Laisser "Verify JWT" activé. SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
@@ -23,6 +27,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { calculateurCouts, coutsDesStocks, lignesParRecette, lireLigneRecette, lireProduit, lireUnite, prixDesFournisseurs, type LigneRecetteYk } from "./couts.ts";
 import { calculateurAllergenes, lirePresence, type Presence } from "./allergenes.ts";
 
+const ETIQUETTE_EVENT = "RECETTE EVENT";
 const OWNER = "alexandre.ravasio@outlook.com";
 const API = "https://api.yokitup.com";
 const VERSION = "2026-06-01";
@@ -127,18 +132,17 @@ async function synchroniser(cle: string) {
   }
 
   const lu = new Date().toISOString();
+  // Ingrédients d'une recette tels que rangés dans le Hub (nom, quantité, unité, sous-recette, allergènes).
+  const ingredientsDe = (lignesRecettes: Ligne[], id: string) => lignesRecettes.filter(i => s(i.recipe_product_id) === id).map(i => {
+    const pid = s(i.ingredient_product_id), p = produits.get(pid);
+    return {
+      id: pid, nom: s(p?.name) || s(i.name), quantite: s(i.quantity), unite: unites.get(s(i.measurement_unit_id)) || "",
+      sous_recette: s(p?.type) === "recipe", ...allergenesDe(pid),
+    };
+  });
   const lignes = recettes.map(r => {
     const nom = s(r.name), { plat, version } = decouper(nom);
-    return {
-      id: s(r.id), nom, plat, version, etiquettes: etiquettesDe.get(s(r.id)) || [], lu_le: lu,
-      ingredients: ingredients.filter(i => s(i.recipe_product_id) === s(r.id)).map(i => {
-        const pid = s(i.ingredient_product_id), p = produits.get(pid);
-        return {
-          id: pid, nom: s(p?.name) || s(i.name), quantite: s(i.quantity), unite: unites.get(s(i.measurement_unit_id)) || "",
-          sous_recette: s(p?.type) === "recipe", ...allergenesDe(pid),
-        };
-      }),
-    };
+    return { id: s(r.id), nom, plat, version, etiquettes: etiquettesDe.get(s(r.id)) || [], lu_le: lu, ingredients: ingredientsDe(ingredients, s(r.id)) };
   });
   // La copie est remplacée : recettes lues mises à jour, recettes disparues (désactivées, étiquette retirée) effacées.
   if (lignes.length) {
@@ -158,11 +162,46 @@ async function synchroniser(cle: string) {
     try { recettesAllergenes = await enregistrerAllergenes(produits, allergenesDe, lu); }
     catch (e) { messageAllergenes = "allergènes non enregistrés : " + (e instanceof Error ? e.message : String(e)); }
   } else if (!messageAllergenes) messageAllergenes = "aucun allergène lu dans Yokitup";
+  // Recettes « event » : une erreur ici n'empêche pas le reste d'être à jour.
+  let events = 0, messageEvents = "";
+  try {
+    events = await enregistrerEvents(cle, tags, produits, unites, ingredientsDe, lu);
+  } catch (e) {
+    messageEvents = "events non lus : " + (e instanceof Error ? e.message : String(e));
+  }
   const garder = lignes.map(l => l.id);
   const { data: anciennes } = await admin.from("yokitup_recettes").select("id");
   const aEffacer = (anciennes || []).map(a => a.id as string).filter(id => !garder.includes(id));
   if (aEffacer.length) await admin.from("yokitup_recettes").delete().in("id", aEffacer);
-  return { recettes: lignes.length, plats: new Set(lignes.map(l => l.plat)).size, effacees: aEffacer.length, couts, messageCouts, recettesAllergenes, messageAllergenes };
+  return { recettes: lignes.length, plats: new Set(lignes.map(l => l.plat)).size, effacees: aEffacer.length, couts, messageCouts, recettesAllergenes, messageAllergenes, events, messageEvents };
+}
+
+/** Recettes actives étiquetées RECETTE EVENT, copiées dans yokitup_events (celles qui ont perdu l'étiquette sont effacées). Renvoie leur nombre. */
+async function enregistrerEvents(cle: string, tags: Ligne[], produits: Map<string, Ligne>, unites: Map<string, string>,
+  ingredientsDe: (lignes: Ligne[], id: string) => unknown[], lu: string): Promise<number> {
+  const tag = tags.find(t => s(t.name).trim().toUpperCase() === ETIQUETTE_EVENT);
+  if (!tag) throw new Error(`étiquette ${ETIQUETTE_EVENT} absente de Yokitup : copie inchangée`);
+  const liens = await lire(cle, "/product_tags", { tag_ids: s(tag.id) });
+  const ids = [...new Set(liens.filter(l => s(l.tag_id) === s(tag.id)).map(l => s(l.product_id)))];
+  const recettes = ids.map(id => produits.get(id)).filter((p): p is Ligne => !!p && s(p.type) === "recipe" && s(p.status) === "active");
+  const lignesRecettes = await lireParIds(cle, "/recipe_ingredients", "recipe_product_ids", recettes.map(r => s(r.id)));
+  // « 95 kg », « 1 pièce » : ce que produit la recette (ses quantités sont celles de ce lot)
+  const nombre = (v: unknown) => { const n = Number(v); return v != null && v !== "" && Number.isFinite(n) ? String(n) : ""; };
+  const lignes = recettes.map(r => ({
+    id: s(r.id), nom: s(r.name), lu_le: lu,
+    pour: [nombre(r.main_packaging_quantity), unites.get(s(r.main_packaging_measurement_unit_id)) || ""].filter(Boolean).join(" "),
+    ingredients: ingredientsDe(lignesRecettes, s(r.id)),
+  }));
+  if (lignes.length) {
+    const { error } = await admin.from("yokitup_events").upsert(lignes);
+    if (error) throw new Error(error.message);
+  }
+  const garder = new Set(lignes.map(l => l.id));
+  const { data: anciennes, error } = await admin.from("yokitup_events").select("id");
+  if (error) throw new Error(error.message);
+  const aEffacer = (anciennes || []).map(a => a.id as string).filter(id => !garder.has(id));
+  if (aEffacer.length) await admin.from("yokitup_events").delete().in("id", aEffacer);
+  return lignes.length;
 }
 
 /** Lignes de toutes les recettes (sous-recettes comprises) : la liste complète d'abord, sinon recette par recette,
@@ -241,10 +280,10 @@ Deno.serve(async (req) => {
     if (!cle) return reply({ ok: false, message: "Clé Yokitup absente : à coller dans Supabase > Edge Functions > Secrets (YOKITUP_API_KEY)" });
 
     const r = await synchroniser(cle);
-    const message = `${r.plats} plats · ${r.messageCouts || `${r.couts} coûts`} · ${r.messageAllergenes || `allergènes de ${r.recettesAllergenes} recettes`}`;
+    const message = `${r.plats} plats · ${r.messageCouts || `${r.couts} coûts`} · ${r.messageAllergenes || `allergènes de ${r.recettesAllergenes} recettes`} · ${r.messageEvents || `${r.events} recettes event`}`;
     await admin.from("yokitup_synchros").insert({ par, recettes: r.recettes, ok: true, message });
     await admin.from("audit_log").insert({ ts: Date.now(), action: "lecture Yokitup", fiche_nom: "Yokitup", profil: par,
-      detail: [`${r.recettes} recettes lues (${r.plats} plats)`, r.messageCouts || `${r.couts} coûts calculés`, r.messageAllergenes || `allergènes de ${r.recettesAllergenes} recettes`, ...(r.effacees ? [`${r.effacees} recette(s) retirée(s) de Yokitup`] : [])] });
+      detail: [`${r.recettes} recettes lues (${r.plats} plats)`, r.messageCouts || `${r.couts} coûts calculés`, r.messageAllergenes || `allergènes de ${r.recettesAllergenes} recettes`, r.messageEvents || `${r.events} recettes event`, ...(r.effacees ? [`${r.effacees} recette(s) retirée(s) de Yokitup`] : [])] });
     return reply({ ok: true, recettes: r.recettes, plats: r.plats, couts: r.couts, ...(r.messageCouts ? { avertissement: r.messageCouts } : {}) });
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);

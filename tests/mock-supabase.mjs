@@ -58,7 +58,9 @@ function donneesDeDepart() {
     yokitup_recettes: [],
     yokitup_liens: [],
     yokitup_synchros: [],
-    yokitup_allergenes: [],
+    // recettes event (étiquette RECETTE EVENT) déjà lues la nuit, avec leurs allergènes calculés par Yokitup
+    yokitup_allergenes: JSON.parse(JSON.stringify(ALLERGENES_EVENTS)),
+    yokitup_events: JSON.parse(JSON.stringify(EVENTS_YOKITUP)),
     // Ratio (admin seulement) : coûts calculés par la fonction « yokitup », règles, budgets et prix de la carte (vides : valeurs de départ)
     yokitup_couts: [],
     ratio_regles: [],
@@ -87,6 +89,18 @@ const RECETTES_YOKITUP = [
 const ALLERGENES_YOKITUP = [
   { id: 'ykf1', nom: 'VELOUTE CURRY', allergenes: ['Gluten', 'Lactose'], traces: [] },
   { id: 'ykf2', nom: 'CROUSTILLANT SARRASIN', allergenes: ['Gluten'], traces: ['Sésame'] },
+];
+// Recettes event (étiquette RECETTE EVENT) : une pièce de Taste of Paris (crustacé, traces de gluten) et une sous-recette en lot de 95 kg.
+const EVENTS_YOKITUP = [
+  { id: 'ev1', nom: 'LANGOUSTINE TASTE OF PARIS 2026', pour: '1 pièce', lu_le: '2026-12-01T04:00:00Z', ingredients: [
+    ing('pe1', 'LANGOUSTINE', '1', 'pièce', { sous_recette: false, allergenes: ['Crustacé'] }), ing('pe2', 'CREME HERBE TASTE OF PARIS', '15', 'g', { allergenes: ['Lactose'] }),
+    ing('pe3', 'PAIN PANKO', '5', 'g', { sous_recette: false, traces: ['Gluten'] })] },
+  { id: 'ev2', nom: 'BROCHE LYON', pour: '95 kg', lu_le: '2026-12-01T04:00:00Z', ingredients: [
+    ing('pe4', 'HAUT DE CUISSE', '60', 'kg', { sous_recette: false }), ing('pe5', 'LAQUAGE LYON', '5', 'kg', { allergenes: ['Soja'] })] },
+];
+const ALLERGENES_EVENTS = [
+  { id: 'ev1', nom: 'LANGOUSTINE TASTE OF PARIS 2026', allergenes: ['Crustacé', 'Lactose'], traces: ['Gluten'] },
+  { id: 'ev2', nom: 'BROCHE LYON', allergenes: ['Soja'], traces: [] },
 ];
 const COUTS_YOKITUP = [
   { recette_id: 'yk1', cout: 4.2, manquants: [] },
@@ -149,7 +163,7 @@ export function creerBase(options = {}) {
     const r = role();
     if (!r) return false;
     if (table === 'audit_log') return true;
-    if (table === 'yokitup_recettes' || table === 'yokitup_synchros' || table === 'yokitup_couts' || table === 'yokitup_allergenes') return false;   // remplies par la fonction « yokitup » seulement
+    if (table === 'yokitup_recettes' || table === 'yokitup_synchros' || table === 'yokitup_couts' || table === 'yokitup_allergenes' || table === 'yokitup_events') return false;   // remplies par la fonction « yokitup » seulement
     if (table === 'groupes' || table === 'groupes_contacts') return r === 'admin' || r === 'salle';
     if (table === 'allergenes_imprimes') return true;   // la personne qui imprime solde l'alerte
     if (table === 'perso_saisies') return r === 'admin' || (r === 'cuisine' && !valide(ligne.date));
@@ -241,7 +255,7 @@ export function creerBase(options = {}) {
       }
       db.yokitup_recettes = JSON.parse(JSON.stringify(yokitup.recettes));
       db.yokitup_couts = JSON.parse(JSON.stringify(COUTS_YOKITUP.filter(c => yokitup.recettes.some(r => r.id === c.recette_id))));
-      db.yokitup_allergenes = JSON.parse(JSON.stringify(ALLERGENES_YOKITUP));
+      db.yokitup_allergenes = JSON.parse(JSON.stringify([...ALLERGENES_YOKITUP, ...ALLERGENES_EVENTS]));
       const plats = new Set(yokitup.recettes.map(r => r.plat)).size;
       db.yokitup_synchros.unshift({ id: db.yokitup_synchros.length + 1, le: new Date().toISOString(), par: 'Alexandre', recettes: yokitup.recettes.length, ok: true, message: `${plats} plats` });
       return repondre(req, 200, { ok: true, recettes: yokitup.recettes.length, plats });
@@ -256,6 +270,7 @@ export function creerBase(options = {}) {
           if (v.startsWith('eq.')) rows = rows.filter(r => String(r[k]) === v.slice(3));
           else if (v.startsWith('gte.')) rows = rows.filter(r => String(r[k]) >= v.slice(4));
           else if (v.startsWith('lte.')) rows = rows.filter(r => String(r[k]) <= v.slice(4));
+          else if (v.startsWith('in.(')) { const l = v.slice(4, -1).split(',').map(x => x.replace(/^"|"$/g, '')); rows = rows.filter(r => l.includes(String(r[k]))); }
         }
         return rows;
       };

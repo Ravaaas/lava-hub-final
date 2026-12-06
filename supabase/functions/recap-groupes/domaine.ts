@@ -34,7 +34,9 @@ export function separerEffectifs(liste: readonly string[]): { noms: string[]; ef
 }
 
 // ── Modèle ──
-export type Plat = { frId: string } | { texte: string };
+/** Recette event de Yokitup choisie pour le groupe (app/src/domain/events.ts) : recopiée dans le plat, rafraîchie par `niveauxAvecEvents`. */
+export interface PlatEvent { id: string; pour: string; allergenes: string[]; traces: string[]; elements: { nom: string; grammage: string }[] }
+export type Plat = { frId: string } | { texte: string; event?: PlatEvent };
 export type PlatCompte = Plat & { qte: number | null; remplace?: string; pour?: string[] };
 export interface Niveau { nom: string; plats: PlatCompte[]; enfant?: boolean }
 export interface Profil { id?: string; nb: number; allergenes: string[]; regimes: string[]; enfant?: boolean }
@@ -56,8 +58,43 @@ export interface Groupe {
 const lirePlat = (v: unknown): Plat | null => {
   const o = objet(v);
   if (texte(o.frId)) return { frId: texte(o.frId) };
-  return texte(o.text) ? { texte: texte(o.text) } : null;
+  if (!texte(o.text)) return null;
+  const ev = objet(o.event);
+  return texte(ev.id) ? { texte: texte(o.text), event: {
+    id: texte(ev.id), pour: texte(ev.pour), allergenes: textes(ev.allergenes), traces: textes(ev.traces),
+    elements: tableau(ev.elements).map((e) => ({ nom: texte(objet(e).nom), grammage: texte(objet(e).grammage) })).filter((e) => e.nom),
+  } } : { texte: texte(o.text) };
 };
+
+// ── Recettes event de Yokitup (tables yokitup_events et yokitup_allergenes) ──
+/** Recette event lue en base, avec ses allergènes ; null si illisible. */
+export function lireEvent(l: Record<string, unknown>, allerg: ReadonlyMap<string, { allergenes: string[]; traces: string[] }>): (PlatEvent & { nom: string }) | null {
+  const id = texte(l.id), nom = texte(l.nom);
+  if (!id || !nom) return null;
+  const a = allerg.get(id) ?? { allergenes: [], traces: [] };
+  return {
+    id, nom, pour: texte(l.pour), allergenes: a.allergenes, traces: a.traces,
+    elements: tableau(l.ingredients).map((v) => { const o = objet(v); return { nom: texte(o.nom), grammage: grammageEvent(texte(o.quantite), texte(o.unite)) }; }).filter((e) => e.nom),
+  };
+}
+/** « 10 » g → « 10 g » ; « 0.5 » kg → « 0,5 kg ». */
+export function grammageEvent(quantite: string, unite: string): string {
+  const q = quantite.trim(), n = Number(q);
+  return [q && Number.isFinite(n) ? String(Math.round(n * 1000) / 1000).replace(".", ",") : q, unite.trim()].filter(Boolean).join(" ");
+}
+/** Une recette produite à l'unité (« 1 pièce ») : ses quantités sont celles d'une portion. */
+export const estUnitaire = (pour: string): boolean => !pour.trim() || /^1(?:[.,]0+)?\s/.test(pour.trim());
+/** Allergènes à vérifier pour un plat event : présents et traces. */
+const allergenesEvent = (e: PlatEvent): string[] => [...new Set([...e.allergenes, ...e.traces])];
+/** Niveaux dont les recettes event sont remises à jour d'après Yokitup ; recette disparue : le plat garde ce qui avait été recopié. */
+export function niveauxAvecEvents(niveaux: readonly Niveau[], events: readonly PlatEvent[]): Niveau[] {
+  const parId = new Map(events.map((e) => [e.id, e]));
+  return niveaux.map((n) => ({ ...n, plats: n.plats.map((p) => {
+    if (!("texte" in p) || !p.event) return p;
+    const e = parId.get(p.event.id);
+    return e ? { ...p, event: { id: e.id, pour: e.pour, allergenes: e.allergenes, traces: e.traces, elements: e.elements } } : p;
+  }) }));
+}
 function lirePlatCompte(v: unknown): PlatCompte | null {
   const p = lirePlat(v);
   const { qte: q, remplace, pour } = objet(v);
@@ -196,7 +233,7 @@ function elementsResolus(fr: FicheRecette, fiches: readonly Fiche[]): { element:
   return out;
 }
 export function platAffiche(p: Plat, frs: readonly FicheRecette[]): { nom: string; allergenes: string[] } {
-  if ("texte" in p) return { nom: p.texte, allergenes: [] };
+  if ("texte" in p) return { nom: p.texte, allergenes: p.event ? allergenesEvent(p.event) : [] };
   const fr = frs.find((f) => f.id === p.frId);
   return fr ? { nom: fr.nom, allergenes: fr.allergenes } : { nom: "(fiche supprimée)", allergenes: [] };
 }
@@ -205,7 +242,7 @@ export function platAffiche(p: Plat, frs: readonly FicheRecette[]): { nom: strin
 const sansAccents = norm;
 export const estAllergieLibre = (a: string): boolean => !ALLERGENES.some((x) => sansAccents(x) === sansAccents(a));
 function textesDuPlat(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fiche[]): string[] {
-  if ("texte" in p) return [sansExclusions(p.texte)];
+  if ("texte" in p) return p.event ? [p.texte, ...p.event.elements.map((e) => e.nom)] : [sansExclusions(p.texte)];
   const fr = frs.find((f) => f.id === p.frId);
   if (!fr) return [];
   const out = [fr.nom];
@@ -394,14 +431,15 @@ export function totalElement(grammage: string, n: number | null): string {
 
 export interface ElementAEmporter { nom: string; parPortion: string; total: string }
 /** `portions` null = nombre pas encore saisi ; `fiche` faux = plat écrit à la main, sans liste d'éléments. */
-export interface PlatAEmporter { nom: string; portions: number | null; portionMenu: boolean; fiche: boolean; elements: ElementAEmporter[] }
+/** `lot` : recette event qui produit autre chose qu'une portion (« 95 kg ») : ses quantités valent pour ce lot, sans totaux. */
+export interface PlatAEmporter { nom: string; portions: number | null; portionMenu: boolean; fiche: boolean; elements: ElementAEmporter[]; lot?: string }
 
 /** Un menu choisi (hors Carte du soir) se sert en portions Menu ; sur mesure ou à la carte, en portions Carte. */
 export const portionDuMenu = (menu: Pick<Menu, "nom"> | undefined): Portion => (menu && menu.nom.trim().toLowerCase() !== 'carte du soir' ? 'menu' : 'carte');
 
 /** Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter. */
 export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette[], fiches: readonly Fiche[], pax: number, portion: Portion): PlatAEmporter[] {
-  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined }>();
+  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined; event: PlatEvent | undefined }>();
   for (const n of niveaux) {
     const servis = platsCommandes(n);
     for (const p of servis) {
@@ -409,11 +447,14 @@ export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette
       // seul plat de son temps et sans nombre : une portion par personne
       const q = p.qte ?? (servis.length === 1 && pax > 0 ? pax : null);
       const deja = plats.get(cle);
-      if (!deja) plats.set(cle, { nom: platAffiche(p, frs).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined });
+      if (!deja) plats.set(cle, { nom: platAffiche(p, frs).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined, event: 'texte' in p ? p.event : undefined });
       else deja.portions = deja.portions === null || q === null ? null : deja.portions + q;
     }
   }
-  return [...plats.values()].map(({ nom, portions, fr }) => ({
+  return [...plats.values()].map(({ nom, portions, fr, event }) => (event ? {
+    nom, portions, fiche: true, portionMenu: false, ...(estUnitaire(event.pour) ? {} : { lot: event.pour }),
+    elements: event.elements.map(e => ({ nom: e.nom, parPortion: e.grammage, total: estUnitaire(event.pour) ? totalElement(e.grammage, portions) : '—' })),
+  } : {
     nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && fr.elements.some((e) => !!e.grammageMenu),
     elements: fr ? elementsResolus(fr, fiches).map(e => {
       const g = portion === "menu" && e.element.grammageMenu ? e.element.grammageMenu : e.element.grammage;

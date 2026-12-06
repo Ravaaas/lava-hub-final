@@ -160,6 +160,28 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     expect(srv.construireFiche(srv.lireGroupe({ id: 'g', nom: 'Z', date: '2026-12-02', pax: 4 }), [], srvFrs, srvFiches).vide).toBe('Menu sur mesure — voir les notes.');
   });
 
+  it('recette event de Yokitup : allergènes et traces, allergies libres dans ses ingrédients, fiche de fonction, mise à jour', () => {
+    const langoustine = { id: 'yk1', pour: '1 pièce', allergenes: ['Crustacé'], traces: ['Gluten'], elements: [{ nom: 'LANGOUSTINE', grammage: '1 pièce' }, { nom: 'CRÈME HERBES', grammage: '15 g' }] };
+    const broche = { id: 'yk2', pour: '95 kg', allergenes: ['Soja'], traces: [], elements: [{ nom: 'POULET', grammage: '60 kg' }] };
+    const ev: Niveau[] = [{ nom: 'Pièces', plats: [{ texte: 'LANGOUSTINE TASTE OF PARIS', qte: 40, event: langoustine }, { texte: 'BROCHE LYON', qte: 1, event: broche }] }];
+    const lignes: Profil[] = [{ id: 'a', nb: 2, allergenes: ['Gluten'], regimes: [] }, { id: 'b', nb: 1, allergenes: ['Herbes'], regimes: [] }];
+    const bruts = ev.map(n => ({ nom: n.nom, plats: n.plats.map(({ texte, ...p }: Record<string, unknown>) => ({ ...p, text: texte })) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'Taste', date: '2026-12-01', pax: 40, exterieur: true, profils: lignes, niveaux: bruts });
+    expect(g.niveaux).toEqual(ev);
+    const app = alertesMenu(ev, lignes, appFrs, appFiches);
+    expect(srv.alertesMenu(g.niveaux, g.profils, srvFrs, srvFiches)).toEqual(app);
+    // une trace de gluten écarte les personnes allergiques ; « herbes » trouvé dans ses ingrédients
+    expect(app.map(a => [a.plat, a.allergenes, a.personnes])).toEqual([['LANGOUSTINE TASTE OF PARIS', ['Gluten', 'Herbes'], 3]]);
+    const f = srv.construireFiche(g, [], srvFrs, srvFiches);
+    expect(f.emporter.map(p => [p.nom, p.lot, p.elements.map(e => e.total)])).toEqual([['LANGOUSTINE TASTE OF PARIS', undefined, ['44 pce', '660 g']], ['BROCHE LYON', '95 kg', ['—']]]);
+    // allergènes relus dans Yokitup : la recette a changé depuis qu'elle a été choisie
+    const lu = srv.lireEvent({ id: 'yk1', nom: 'LANGOUSTINE TASTE OF PARIS', pour: '1 pièce', ingredients: [{ nom: 'LANGOUSTINE', quantite: '1', unite: 'pièce' }] }, new Map([['yk1', { allergenes: ['Crustacé', 'Lactose'], traces: [] }]]));
+    expect(lu).toEqual({ id: 'yk1', nom: 'LANGOUSTINE TASTE OF PARIS', pour: '1 pièce', allergenes: ['Crustacé', 'Lactose'], traces: [], elements: [{ nom: 'LANGOUSTINE', grammage: '1 pièce' }] });
+    const neufs = srv.niveauxAvecEvents(g.niveaux, lu ? [lu] : []);
+    expect(srv.platAffiche(neufs[0]?.plats[0] as never, srvFrs).allergenes).toEqual(['Crustacé', 'Lactose']);
+    expect(neufs[0]?.plats[1]).toEqual(g.niveaux[0]?.plats[1]);   // recette disparue de Yokitup : gardée telle quelle
+  });
+
   it('semaine : lundi → dimanche', () => {
     expect(srv.lundiDe('2026-11-23')).toBe('2026-11-23');   // lundi
     expect(srv.lundiDe('2026-11-25')).toBe('2026-11-23');

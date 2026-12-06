@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-06",
+    titre: "Recettes event",
+    desc: "Fiches recette a un nouvel onglet « Event » : les recettes étiquetées RECETTE EVENT dans Yokitup (Taste of Paris, Lyon…), lues chaque nuit, avec leurs ingrédients, leurs quantités et leurs allergènes calculés par Yokitup (traces comprises). Chaque recette s'ouvre en fiche et s'imprime. Dans un groupe, elles se choisissent avec les fiches recette (« Recettes event ») : leurs allergènes sont vérifiés comme ceux des autres plats, et la fiche de fonction d'un événement extérieur reprend leurs ingrédients.",
+  },
+  {
+    date: "2026-12-06",
     titre: "Ratio plus clair",
     desc: "L'onglet Ratio (admin) commence par une carte par menu qui donne la réponse tout de suite : « Bon ratio », « Ratio juste » ou « Ratio trop bas », la marge ou le dépassement par couvert, une jauge, et le coefficient obtenu face au minimum à tenir. Le détail plat par plat, la carte et les points à regarder dans Yokitup sont repliés et s'ouvrent d'un geste. L'impression reste la feuille complète.",
   },

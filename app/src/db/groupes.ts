@@ -1,10 +1,13 @@
 import { supabase } from '../lib/supabase';
-import type { ContactGroupe, Groupe, Niveau, PlatCompte, Profil, StatutGroupe } from '../domain/types';
+import type { ContactGroupe, Groupe, Niveau, PlatCompte, PlatEvent, Profil, StatutGroupe } from '../domain/types';
 import { avecEffectifs, joindre, listeAllergenes, separerEffectifs } from '../domain/allergenes';
 import { lirePlat } from './config';
 import { lireMontant, lireReglement, profilsDepuisAnciens, resumeProfils } from '../domain/groupes';
 import { objet, tableau, texte, textes } from './lecture';
 import { prudent, verifier, type Resultat } from './resultat';
+
+// Recette event recopiée dans le plat (objet simple, enregistré tel quel en jsonb).
+const versEvent = (e: PlatEvent) => ({ id: e.id, pour: e.pour, allergenes: [...e.allergenes], traces: [...e.traces], elements: e.elements.map(x => ({ nom: x.nom, grammage: x.grammage })) });
 
 // Plat d'un niveau : {frId, qte, remplace?} ou {text, qte, remplace?} ; qte absente ou illisible = pas encore connue.
 function lirePlatCompte(v: unknown): PlatCompte | null {
@@ -74,7 +77,7 @@ export async function chargerGroupes(): Promise<Groupe[]> {
 }
 
 // Les colonnes texte gardent le résumé des profils, nombres compris (« Gluten (2), Lactose (1) ») : lisible par les versions d'avant.
-const versPlat = (p: PlatCompte) => ({ ...('frId' in p ? { frId: p.frId } : { text: p.texte }), qte: p.qte, ...(p.remplace ? { remplace: p.remplace } : {}), ...(p.pour?.length ? { pour: p.pour } : {}) });
+const versPlat = (p: PlatCompte) => ({ ...('frId' in p ? { frId: p.frId } : { text: p.texte, ...(p.event ? { event: versEvent(p.event) } : {}) }), qte: p.qte, ...(p.remplace ? { remplace: p.remplace } : {}), ...(p.pour?.length ? { pour: p.pour } : {}) });
 // plats_sur_mesure (liste plate, sans quantités) reste écrit pour un groupe sans menu choisi : lisible par les versions d'avant.
 const versLigne = ({ effectifs, niveaux, profils, ...g }: Omit<Groupe, 'id'>) => ({
   ...g,

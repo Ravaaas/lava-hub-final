@@ -111,6 +111,8 @@ export interface Database {
       yokitup_recettes: Table<{ id: string; nom: string; plat: string; version: string; etiquettes: string[]; ingredients: Json; lu_le: string }, 'id' | 'nom' | 'plat'>;
       // Allergènes des recettes Yokitup, sous-recettes comprises (supabase/sql/yokitup-allergenes.sql) : remplie par la fonction « yokitup ».
       yokitup_allergenes: Table<{ id: string; nom: string; allergenes: string[]; traces: string[]; lu_le: string }, 'id' | 'nom'>;
+      // Recettes event de Yokitup (supabase/sql/yokitup-events.sql) : remplie par la fonction « yokitup », lecture pour tout membre.
+      yokitup_events: Table<{ id: string; nom: string; pour: string; ingredients: Json; lu_le: string }, 'id' | 'nom'>;
       yokitup_liens: Table<{ plat: string; fiche_recette_id: string; relie_par: string | null; relie_le: string }, 'plat' | 'fiche_recette_id'>;
       // Ratio (supabase/sql/ratio.sql) : admin seulement, lecture comprise. Coûts calculés par la fonction « yokitup ».
       yokitup_couts: Table<{ recette_id: string; cout: number | null; manquants: string[]; lu_le: string }, 'recette_id'>;

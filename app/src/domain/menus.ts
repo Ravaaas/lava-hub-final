@@ -1,6 +1,7 @@
 import type { Fiche, FicheRecette, Groupe, Menu, Niveau, Plat, PlatCompte, Profil, Service } from './types';
 import { elementsResolus } from './fichesRecette';
 import { ALLERGENES } from './allergenes';
+import { allergenesEvent } from './events';
 import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme, chercherMot, sansExclusions } from '../../../supabase/functions/recap-groupes/aliments';
 
 /** Menus à temps fixes : leurs temps sont imposés et ne se modifient pas. */
@@ -45,7 +46,8 @@ export interface PlatAffiche {
 }
 
 export function platAffiche(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fiche[]): PlatAffiche {
-  if ('texte' in p) return { nom: p.texte, allergenes: [], elements: [] };
+  // recette event de Yokitup : ses allergènes (traces comprises) et ses ingrédients, recopiés dans le plat
+  if ('texte' in p) return p.event ? { nom: p.texte, allergenes: allergenesEvent(p.event), elements: p.event.elements.map(e => e.nom) } : { nom: p.texte, allergenes: [], elements: [] };
   const fr = frs.find(f => f.id === p.frId);
   if (!fr) return { nom: '(fiche supprimée)', allergenes: [], elements: [] };
   return { nom: fr.nom, allergenes: fr.allergenes, elements: elementsResolus(fr, fiches).map(e => e.nom) };
@@ -140,7 +142,7 @@ export function allergieSaisie(t: string): string {
 
 /** Ce qu'on sait d'un plat pour y chercher une allergie libre : son nom, ses éléments, et les ingrédients de ses fiches techniques (fiches liées comprises). */
 function textesDuPlat(p: Plat, frs: readonly FicheRecette[], fiches: readonly Fiche[]): string[] {
-  if ('texte' in p) return [sansExclusions(p.texte)];
+  if ('texte' in p) return p.event ? [p.texte, ...p.event.elements.map(e => e.nom)] : [sansExclusions(p.texte)];
   const fr = frs.find(f => f.id === p.frId);
   if (!fr) return [];
   const out = [fr.nom];

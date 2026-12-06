@@ -16,7 +16,7 @@
 // Réponse (toujours HTTP 200) : { ok: true, destinataire, groupes } ou { ok: false, message }.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
-import { addDays, construireFiche, dateLongue, heureFr, jourDeSemaine, lireFiche, lireFicheRecette, lireGroupe, lireMenu, lundiDe } from "./domaine.ts";
+import { addDays, construireFiche, dateLongue, heureFr, jourDeSemaine, lireEvent, lireFiche, lireFicheRecette, lireGroupe, lireMenu, lundiDe, niveauxAvecEvents } from "./domaine.ts";
 import { fichePdf, nomFiche } from "./pdf.ts";
 
 const OWNER = "alexandre.ravasio@outlook.com";
@@ -96,7 +96,12 @@ Deno.serve(async (req) => {
     const menus = (Array.isArray(items) ? items : []).map(lireMenu).filter((m) => m.id);
 
     // Une fiche PDF par groupe, dans l'ordre des jours
-    const groupes = g.data.map((l) => lireGroupe(l));
+    // recettes event de Yokitup : allergènes et ingrédients du jour (table absente : ce qui a été recopié dans le groupe)
+    const ev = await admin.from("yokitup_events").select("id,nom,pour,ingredients");
+    const al = ev.data?.length ? await admin.from("yokitup_allergenes").select("id,allergenes,traces").in("id", ev.data.map((x) => x.id)) : { data: [] };
+    const allerg = new Map((al.data ?? []).map((x) => [String(x.id), { allergenes: (x.allergenes ?? []) as string[], traces: (x.traces ?? []) as string[] }]));
+    const events = (ev.data ?? []).map((l) => lireEvent(l, allerg)).filter((e) => e !== null);
+    const groupes = g.data.map((l) => lireGroupe(l)).map((gr) => ({ ...gr, niveaux: niveauxAvecEvents(gr.niveaux, events) }));
     const fiches_pdf: { fichier: string; pdf: Uint8Array }[] = [];
     const pris = new Set<string>();
     for (const gr of groupes) {

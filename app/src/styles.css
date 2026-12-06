@@ -389,6 +389,10 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .fdoc-table tbody tr:nth-child(even) td{background:#F5ECEC;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .fdoc-table tbody td:last-child{text-align:right;color:#6B5C5C;font-weight:500;white-space:nowrap}
 /* Fiche de fonction (événement extérieur) : éléments à emporter, grammage, total et case à cocher */
+.ev-table td.ev-allerg{font-size:0.8125rem;color:#B5433C}
+.ev-sr,.ev-pour{font-weight:400;color:#6B5C5C;font-size:0.8125rem;text-transform:none;letter-spacing:0}
+.ev-aucun{font-size:0.875rem;color:#6B5C5C}
+.ev-note{margin-top:0.9rem;font-size:0.8125rem;color:#6B5C5C}
 .fdoc-emporter{table-layout:fixed}
 .fdoc-emporter th:nth-child(2),.fdoc-emporter th:nth-child(3){width:22%;text-align:right}
 .fdoc-emporter th:last-child{width:3rem}
@@ -786,6 +790,7 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .fdoc-notes{font-size:9pt;line-height:1.4}
   .fdoc-reglement{font-size:9pt}
   .fdoc .fdoc-ecran{display:none}
+  .ev-table td.ev-allerg,.ev-sr,.ev-pour{font-size:8.5pt}
   /* fiche groupe : resserrée pour tenir sur une page A4, même avec beaucoup de plats et de personnes allergiques */
   .fdoc-groupe .fdoc-ptitle{margin:2.5mm 0 1mm}
   .fdoc-groupe .fdoc-stxt{padding:0.3mm 2.5mm;font-size:8.75pt;line-height:1.25}

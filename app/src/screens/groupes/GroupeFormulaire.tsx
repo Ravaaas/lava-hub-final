@@ -11,6 +11,7 @@ import { heureFr, pluriel } from '../../domain/texte';
 import { Icone } from '../../ui/Icone';
 import { Puces } from '../../ui/Puces';
 import { Choix } from '../../ui/Choix';
+import { estUnitaire, eventsTries, platEvent, PREFIXE_EVENT } from '../../domain/events';
 import { Selecteur } from '../../ui/Selecteur';
 import { useConfirmer } from '../../ui/Confirmation';
 import { useTelephone } from '../../ui/useTelephone';
@@ -260,7 +261,7 @@ const NIVEAUX_DE_DEPART = ['Entrée', 'Plat', 'Dessert'];
  * Avec des enfants, leurs niveaux (menu enfant) suivent ceux des adultes ; chaque public a ses nombres et ses allergies.
  */
 function Niveaux({ niveaux, affiches, pax, enfants, personnes, exterieur, onChange }: { niveaux: Niveau[]; affiches: Niveau[]; pax: number; enfants: number; personnes: Profil[]; exterieur: boolean; onChange: (n: Niveau[]) => void }) {
-  const { fichesRecette, fiches } = useDonnees();
+  const { fichesRecette, fiches, events } = useDonnees();
   const [choix, setChoix] = useState<Record<number, string>>({});
   const [libres, setLibres] = useState<Record<number, string>>({});
   const [lien, setLien] = useState<string | null>(null);   // ligne « à la place de » ouverte : « niveau-plat »
@@ -276,10 +277,20 @@ function Niveaux({ niveaux, affiches, pax, enfants, personnes, exterieur, onChan
     onChange([...niveaux.slice(0, a), { nom: '', plats: [], ...(enfant ? { enfant } : {}) }, ...niveaux.slice(a)]);
   };
   const recettes = fichesRecette.filter(f => f.statut !== 'archive').sort((a, b) => a.nom.localeCompare(b.nom, 'fr'));
+  // fiches recette du Hub, puis recettes event de Yokitup (Taste of Paris, Lyon…) : leurs allergènes suivent dans le groupe
+  const aAjouter = [
+    ...recettes.map(f => ({ valeur: f.id, libelle: f.nom, ...(events.length ? { groupe: 'Fiches recette' } : {}) })),
+    ...eventsTries(events).map(r => ({ valeur: PREFIXE_EVENT + r.id, libelle: estUnitaire(r.pour) ? r.nom : `${r.nom} (${r.pour})`, groupe: 'Recettes event' })),
+  ];
   const modifier = (i: number, f: (n: Niveau) => Niveau) => { onChange(niveaux.map((n, k) => (k === i ? f(n) : n))); };
   const modifierPlat = (i: number, j: number, f: (p: PlatCompte) => PlatCompte) => { modifier(i, x => ({ ...x, plats: x.plats.map((q, k) => (k === j ? f(q) : q)) })); };
   const echanger = <T,>(l: readonly T[], i: number, d: number): T[] => { const c = [...l]; const [x] = c.splice(i, 1); if (x !== undefined) c.splice(i + d, 0, x); return c; };
-  const ajouterRecette = (i: number) => { const id = choix[i] || recettes[0]?.id; if (id) modifier(i, n => ({ ...n, plats: [...n.plats, { frId: id, qte: null }] })); };
+  const ajouterRecette = (i: number) => {
+    const id = choix[i] || aAjouter[0]?.valeur;
+    const ev = id?.startsWith(PREFIXE_EVENT) ? events.find(r => PREFIXE_EVENT + r.id === id) : undefined;
+    if (ev) modifier(i, n => ({ ...n, plats: [...n.plats, { texte: ev.nom, event: platEvent(ev), qte: null }] }));
+    else if (id && !id.startsWith(PREFIXE_EVENT)) modifier(i, n => ({ ...n, plats: [...n.plats, { frId: id, qte: null }] }));
+  };
   const ajouterLibre = (i: number) => {
     const t = (libres[i] ?? '').trim();
     if (!t) return;
@@ -300,7 +311,7 @@ function Niveaux({ niveaux, affiches, pax, enfants, personnes, exterieur, onChan
   };
   const platDe = (n: Niveau, v: string): Plat | undefined => {
     const la = n.plats.find(p => clePlat(p) === v);
-    if (la) return 'frId' in la ? { frId: la.frId } : { texte: la.texte };
+    if (la) return 'frId' in la ? { frId: la.frId } : { texte: la.texte, ...(la.event ? { event: la.event } : {}) };
     return fichesRecette.some(f => f.id === v) ? { frId: v } : undefined;
   };
   // changer le plat adapté d'une ligne : les mêmes personnes passent sur le nouveau plat
@@ -463,8 +474,8 @@ function Niveaux({ niveaux, affiches, pax, enfants, personnes, exterieur, onChan
             {total > 0 && !exterieur && <div className={`niv-total${ecart ? ' niv-ecart' : ''}`} role="note">
               Total : {total}{convives > 0 ? ` / ${convives}` : ''} {n.enfant ? 'enfants' : 'pers.'}{ecart < 0 ? ` — il manque ${-ecart}` : ecart > 0 ? ` — ${ecart} de trop` : ''}</div>}
             <div className="niv-ajout">
-              <Selecteur style={{ flex: 1 }} libelle={`Fiche recette à ajouter (${nom})`} vide={recettes.length ? undefined : 'Aucune fiche recette'}
-                options={recettes.map(f => ({ valeur: f.id, libelle: f.nom }))} valeur={choix[i] || recettes[0]?.id || ''} onChange={v => { setChoix(c => ({ ...c, [i]: v })); }} />
+              <Selecteur style={{ flex: 1 }} libelle={`Fiche recette à ajouter (${nom})`} vide={aAjouter.length ? undefined : 'Aucune fiche recette'}
+                options={aAjouter} valeur={choix[i] || aAjouter[0]?.valeur || ''} onChange={v => { setChoix(c => ({ ...c, [i]: v })); }} />
               <button type="button" className="btn btn-o btn-sm" onClick={() => { ajouterRecette(i); }}><Icone nom="plus" />Recette</button>
             </div>
             <div className="niv-ajout">

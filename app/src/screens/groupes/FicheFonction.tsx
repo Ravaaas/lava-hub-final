@@ -15,7 +15,7 @@ export function FicheFonction({ groupe: g, niveaux }: { groupe: Groupe; niveaux:
       {plats.map((p, i) => (
         <Fragment key={i}>
           <div className="fdoc-ptitle fdoc-niv fdoc-plat"><span>{p.portions === null ? p.nom : `${p.portions} × ${p.nom}`}</span>
-            <span className="fdoc-total">{[p.portions === null ? 'portions à préciser' : p.portions > 1 ? 'portions' : 'portion', p.portionMenu ? 'portion menu' : ''].filter(Boolean).join(' · ')}</span></div>
+            <span className="fdoc-total">{[p.portions === null ? 'portions à préciser' : p.portions > 1 ? 'portions' : 'portion', p.portionMenu ? 'portion menu' : '', p.lot ? `recette pour ${p.lot}` : ''].filter(Boolean).join(' · ')}</span></div>
           <table className={p.elements.length ? 'fdoc-table fdoc-emporter' : 'fdoc-table fdoc-emporter fdoc-vierge'}>
             <thead><tr><th>À emporter</th><th>Par portion</th><th>Total</th><th><span className="sr-only">Chargé</span></th></tr></thead>
             <tbody>{p.elements.length
