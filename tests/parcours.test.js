@@ -864,18 +864,18 @@ scenario('Ratio', { ratio: true }, async (a, page, base) => {
   check('alerte sur l\'onglet Ratio, visible depuis tout le Hub', await a.attendClic('Ratio — 1 hors budget') && await a.voit('Fiche Technique'));
   await a.onglet('Ratio');
   check('une carte par menu, la réponse d\'abord : bon ratio ou non, marge ou dépassement par couvert', await a.attend('Menu soir 5 temps')
-    && await a.enOrdre(['Menu soir 5 temps', '75 €', 'Ratio trop bas', '5,25 € de trop par couvert', 'Matière au pire 19,50 € sur 14,25 €'])
+    && await a.enOrdre(['Menu soir 5 temps', '75 €', 'Ratio trop bas', '5,25 € de trop par couvert', 'Coût matière maximum 19,50 € sur 14,25 €'])
     && await a.enOrdre(['Menu soir 3 temps', '49 €', 'À compléter', 'un plat à vérifier']) && await a.enOrdre(['Menu midi', '29 €', 'À compléter']));
-  check('détail des menus et de la carte replié à l\'écran', !(await a.voit('Menu entier, au pire')) && !(await a.voit('Coefficient 4,5'))
+  check('détail des menus et de la carte replié à l\'écran', !(await a.voit('Menu entier, coût matière maximum')) && !(await a.voit('Coefficient 4,5'))
     && await a.enOrdre(['Carte', '1 plat', '1 à revoir']));
   check('résumé : seul le menu entier est hors budget (pas chaque plat), sans prix, à vérifier', await a.voit('1 menu hors budget') && await a.voit('1 prix de la carte à saisir')
     && await a.voit('1 plat impossible à vérifier') && await a.existe('Menu soir 5 temps +5,25 €')
     && !(await a.existe('CASSOLETTE DE SAINT-JACQUES · Menu soir 5 temps')));
   await a.clic('Voir le détail — Menu soir 5 temps');
-  check('détail du 5 temps : menu entier au pire face à ses budgets après perte', await a.enOrdre(['Menu soir 5 temps', 'Menu entier, au pire', 'budget 14,25 €', '19,50 €', '+5,25 €']));
+  check('détail du 5 temps : menu entier au coût matière maximum face à ses budgets après perte', await a.enOrdre(['Menu soir 5 temps', 'Menu entier, coût matière maximum', 'budget 14,25 €', '19,50 €', '+5,25 €']));
   check('menu 5 temps : une ligne par plat (temps et son budget, nom court, coût, écart)', await a.enOrdre(['Temps', 'Plat', 'Coût', 'Écart'])
     && await a.enOrdre(['Temps 3', '3,80 €', 'CASSOLETTE DE SAINT-JACQUES', '3,90 €', '+0,10 €']) && !(await a.voit('CASSOLETTE ST JACQUES (MENU)')));
-  check('les autres menus restent repliés', (await a.texte()).split('menu entier, au pire').length === 2);
+  check('les autres menus restent repliés', (await a.texte()).split('menu entier, coût matière maximum').length === 2);
   await a.clic('Voir le détail — Menu soir 3 temps');
   check('même plat dans le 3 temps : vérifié avec son propre budget', await a.enOrdre(['Menu soir 3 temps', 'Temps 2', 'CASSOLETTE DE SAINT-JACQUES', '3,90 €', '−1,3']));
   await a.clic('Voir le détail — Menu midi');
@@ -884,9 +884,9 @@ scenario('Ratio', { ratio: true }, async (a, page, base) => {
     && await a.enOrdre(['Dessert', 'TARTE AU CITRON', '1,10 €', '−0,32 €'])
     && await a.enOrdre(['Sans prix, comptés 0 €', 'ZESTE DE CITRON']));
   await a.clic('Masquer le détail — Menu soir 5 temps');
-  check('détail replié à nouveau', !(await a.voit('Menu entier, au pire budget 14,25 €')));
+  check('détail replié à nouveau', !(await a.voit('Menu entier, coût matière maximum budget 14,25 €')));
   await a.clic('Menu soir 5 temps +5,25 €');
-  check('lien du résumé : le menu est déplié et visé', await page.evaluate(() => document.querySelector('.rt-vise')?.id === 'ratio-soir5') && await a.voit('Menu entier, au pire budget 14,25 €'));
+  check('lien du résumé : le menu est déplié et visé', await page.evaluate(() => document.querySelector('.rt-vise')?.id === 'ratio-soir5') && await a.voit('Menu entier, coût matière maximum budget 14,25 €'));
   await a.clic('Carte');
   check('carte : coût, prix conseillé (coût × 4,5 × 1,10 arrondi au demi-euro)', await a.enOrdre(['conseillé = coût × 4,95', 'CASSOLETTE DE SAINT-JACQUES', '4,20 €', '21,00 €']));
   // Prix réel de la carte saisi dans l'onglet
@@ -904,7 +904,7 @@ scenario('Ratio', { ratio: true }, async (a, page, base) => {
   const menu = await a.attendEcriture('ratio_menus', 'POST');
   check('les autres menus restent affichés après l\'enregistrement', await a.attend('Menu soir 3 temps') && await a.voit('Menu midi'));
   check('budget enregistré', menu && menu.corps.id === 'soir5' && menu.corps.prix_ttc === 75 && menu.corps.temps[2].budget === 4.5 && menu.corps.temps.length === 5, JSON.stringify(menu && menu.corps));
-  check('nouveau budget appliqué au temps et au menu entier', await a.attend('sur 14,73 €') && await a.enOrdre(['Temps 3', '4,27 €', 'CASSOLETTE DE SAINT-JACQUES', '3,90 €', '−0,37 €']) && await a.enOrdre(['Menu entier, au pire', 'budget 14,73 €', '19,50 €']));
+  check('nouveau budget appliqué au temps et au menu entier', await a.attend('sur 14,73 €') && await a.enOrdre(['Temps 3', '4,27 €', 'CASSOLETTE DE SAINT-JACQUES', '3,90 €', '−0,37 €']) && await a.enOrdre(['Menu entier, coût matière maximum', 'budget 14,73 €', '19,50 €']));
   const imp = await a.imprime('Imprimer');
   check('impression : la feuille entière dépliée, sans cartes, boutons ni résumé', imp.n === 1 && imp.texte.includes('menu soir 5 temps') && imp.texte.includes('19,00 €')
     && imp.texte.includes('coefficient 4,5') && imp.texte.includes('tarte au citron') && !imp.texte.includes('relire yokitup') && !imp.texte.includes('plat hors budget')

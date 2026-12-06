@@ -100,7 +100,7 @@ export function Ratio() {
         {verifies.map(m => <Bilan key={m.budget.id} m={m} ouvert={ouverts.has(m.budget.id)}
           onBasculer={() => { basculer(m.budget.id); }} onModifier={() => { setEdition(m.budget); }} />)}
       </div>
-      <p className="rt-note">« Au pire » : le plat le plus cher de chaque temps, suppléments payés par le client déduits, {pourcent(d.regles.perte)} de perte comptée.</p>
+      <p className="rt-note">« Coût matière maximum » : le plat le plus cher de chaque temps, suppléments payés par le client déduits, {pourcent(d.regles.perte)} de perte comptée.</p>
       <Alertes alertes={alertes} onVoir={voir} />
       {/* longue carte : encore plus serré à l'impression pour rester sur une page */}
       <div className={`fdoc fdoc-ratio${nbLignes > 44 ? ' rt-serre' : ''}`}>
@@ -158,7 +158,7 @@ function Bilan({ m, ouvert, onBasculer, onModifier }: { m: MenuVerifie; ouvert: 
       <div className="rt-b-phrase">{phrase}</div>
       {m.coutReel !== null && <>
         <div className="rt-jauge" aria-hidden="true"><span style={{ width: `${(part * 100).toFixed(1)}%` }} /></div>
-        <div className="rt-b-chiffres"><span>Matière au pire <strong>{euros(m.coutReel)}</strong> sur {euros(m.totalApresPerte)}</span>
+        <div className="rt-b-chiffres"><span>Coût matière maximum <strong>{euros(m.coutReel)}</strong> sur {euros(m.totalApresPerte)}</span>
           {m.coefficientReel !== null && <span>coef. <strong>{coef(m.coefficientReel)}</strong>{minimum !== null && <> · au moins {coef(minimum)}</>}</span>}</div>
       </>}
       <div className="rt-b-actions">
@@ -247,7 +247,7 @@ function SectionMenu({ m, ouvert }: { m: MenuVerifie; ouvert: boolean }) {
             if (!t.plats.length) return [<tr key={i} className="rt-debut"><>{nom}</><td className="rt-vide">—</td><td /><td /></tr>];
             return t.plats.map((p, k) => <LignePlat key={p.ancre} p={p} version={b.version} debut={k === 0} nomTemps={k === 0 ? nom : null} />);
           })}
-          <tr className="rt-total"><th scope="row" colSpan={2}>Menu entier, au pire <span className="rt-budget-temps">budget {euros(m.totalApresPerte)}</span></th>
+          <tr className="rt-total"><th scope="row" colSpan={2}>Menu entier, coût matière maximum <span className="rt-budget-temps">budget {euros(m.totalApresPerte)}</span></th>
             <td>{m.coutReel === null ? <span className="rt-vide">incomplet</span> : euros(m.coutReel)}</td>
             <td>{m.pastille && m.ecart !== null && <Ecart p={m.pastille} ecart={m.ecart} />}</td></tr>
         </tbody>
