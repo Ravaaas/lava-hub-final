@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-06",
+    titre: "Ratio plus clair",
+    desc: "L'onglet Ratio (admin) commence par une carte par menu qui donne la réponse tout de suite : « Bon ratio », « Ratio juste » ou « Ratio trop bas », la marge ou le dépassement par couvert, une jauge, et le coefficient obtenu face au minimum à tenir. Le détail plat par plat, la carte et les points à regarder dans Yokitup sont repliés et s'ouvrent d'un geste. L'impression reste la feuille complète.",
+  },
+  {
+    date: "2026-12-06",
     titre: "Pertes en quelques touches",
     desc: "Dans Pertes, les produits les plus souvent perdus (puis les produits fréquents du repas perso) sont proposés en boutons. L'unité se remplit seule : celle de la dernière perte de ce produit, sinon celle du repas perso, sinon « portion » pour un plat. Les raisons sont des boutons et la précision n'est demandée que pour « Autre ». Un bouton « Déclarer une perte » est aussi dans Repas perso.",
   },

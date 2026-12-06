@@ -35,6 +35,7 @@ export function Ratio() {
   const [d, setD] = useState<DonneesRatio | null>(null);
   const [lecture, setLecture] = useState(false);
   const [edition, setEdition] = useState<BudgetMenu | 'regles' | null>(null);
+  const [ouverts, setOuverts] = useState<ReadonlySet<string>>(() => new Set());
 
   const charger = useCallback(async () => { setD(await chargerRatio()); }, []);
   // Lecture initiale (système externe) : les données arrivent de façon asynchrone.
@@ -69,12 +70,24 @@ export function Ratio() {
     await charger();
   };
 
+  // Détail replié à l'écran (tout est déplié à l'impression) : menus ouverts, « carte », « yokitup »
+  const basculer = (cle: string) => { setOuverts(o => { const n = new Set(o); if (n.has(cle)) n.delete(cle); else n.add(cle); return n; }); };
+  const voir = (ancre: string) => {
+    const cle = ancre.startsWith('ratio-carte') ? 'carte' : verifies.find(m => ancre === m.ancre || ancre.startsWith(m.ancre + '-'))?.budget.id;
+    if (cle) setOuverts(o => new Set(o).add(cle));
+    window.setTimeout(() => { viser(ancre); }, 60);
+  };
+  const menuSoir = verifies.filter(m => m.budget.version === 'MENU'), autres = verifies.filter(m => m.budget.version !== 'MENU');
+  const carteARevoir = carte.filter(l => l.pastille === 'rouge' || l.pastille === 'ambre' || l.cout === null || l.prixReel === null).length;
+  const nbYokitup = aRanger.length + aRelier.length + sansPrix.length;
+  const section = (m: MenuVerifie) => <SectionMenu key={m.budget.id} m={m} ouvert={ouverts.has(m.budget.id)} />;
+
   return (
     <>
       <div className="ph">
         <div><div className="ph-title">Ratio</div>
           <div className="ph-sub">{d.derniere
-            ? <>Coûts Yokitup du {dateLecture(d.derniere.le)}{!d.derniere.ok && <span className="rt-err"> · échec : {d.derniere.message}</span>} · relus chaque nuit</>
+            ? <>Coûts Yokitup du {dateLecture(d.derniere.le)}{!d.derniere.ok && <span className="rt-err"> · échec : {d.derniere.message}</span>}</>
             : 'Yokitup n\'a pas encore été lu'}</div></div>
         <div className="ph-actions">
           <button type="button" className="btn btn-o btn-sm" disabled={lecture} onClick={() => void relire()}><Icone nom="refresh" />{lecture ? 'Lecture…' : 'Relire Yokitup'}</button>
@@ -83,31 +96,40 @@ export function Ratio() {
         </div>
       </div>
       {d.sansCouts && d.recettes.length > 0 && <div className="alg-etat" role="status">Les coûts n'ont pas encore été lus : clique « Relire Yokitup ».</div>}
-      <Alertes alertes={alertes} />
+      <div className="rt-bilans">
+        {verifies.map(m => <Bilan key={m.budget.id} m={m} ouvert={ouverts.has(m.budget.id)}
+          onBasculer={() => { basculer(m.budget.id); }} onModifier={() => { setEdition(m.budget); }} />)}
+      </div>
+      <p className="rt-note">« Au pire » : le plat le plus cher de chaque temps, suppléments payés par le client déduits, {pourcent(d.regles.perte)} de perte comptée.</p>
+      <Alertes alertes={alertes} onVoir={voir} />
       {/* longue carte : encore plus serré à l'impression pour rester sur une page */}
       <div className={`fdoc fdoc-ratio${nbLignes > 44 ? ' rt-serre' : ''}`}>
         <div className="fdoc-hdr"><div className="fdoc-sur">Ratio matière</div><div className="fdoc-nom">Budgets et coûts</div>
-          <div className="fdoc-cles"><span>Coefficient {coef(d.regles.coefficient)}</span><span>TVA {pourcent(d.regles.tva)}</span><span>Budgets après perte de {pourcent(d.regles.perte)}</span>
+          <div className="fdoc-cles rt-papier"><span>Coefficient {coef(d.regles.coefficient)}</span><span>TVA {pourcent(d.regles.tva)}</span><span>Budgets après perte de {pourcent(d.regles.perte)}</span>
             {d.derniere && <span>Yokitup du {new Date(d.derniere.le).toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' })}</span>}</div>
         </div>
         <div className="fdoc-body">
           <hr className="fdoc-sep" />
-          <div className="rt-legende" aria-hidden="true">
+          <div className="rt-legende rt-papier" aria-hidden="true">
             {(['vert', 'ambre', 'rouge'] as const).map(p => <span key={p}><span className={`rt-point rt-${p}`} />{LIBELLE[p]}</span>)}
           </div>
           {/* à l'impression, les deux menus du soir côte à côte : la feuille tient sur une page avec toute la carte */}
-          <div className="rt-duo">{verifies.filter(m => m.budget.version === 'MENU').map(m => <SectionMenu key={m.budget.id} m={m} onModifier={() => { setEdition(m.budget); }} />)}</div>
-          {verifies.filter(m => m.budget.version !== 'MENU').map(m => <SectionMenu key={m.budget.id} m={m} onModifier={() => { setEdition(m.budget); }} />)}
-          <SectionCarte lignes={carte} regles={d.regles} onPrix={(l, p) => void enregistrerPrix(l, p)} />
-          {(aRanger.length > 0 || aRelier.length > 0 || sansPrix.length > 0) && <div className="fdoc-ecran rt-aregarder">
-            <div className="fdoc-ptitle">À regarder dans Yokitup</div>
-            {aRanger.length > 0 && <p><strong>Hors des menus</strong> {aRanger.map(x => x.recette.nom).join(', ')}
-              <span>Ajouter la fiche à un temps dans Menus (la relier d'abord dans Config &gt; Yokitup si besoin).</span></p>}
-            {aRelier.length > 0 && <p><strong>Non reliées</strong> {aRelier.map(r => r.plat).join(', ')}
-              <span>Si le plat est à la carte, le relier dans Config &gt; Yokitup.</span></p>}
-            {sansPrix.length > 0 && <p><strong>Sans prix, comptés 0 €</strong> {sansPrix.join(', ')}
-              <span>Leur donner un prix dans Yokitup s'ils ne sont pas gratuits.</span></p>}
-          </div>}
+          <div className="rt-duo">{menuSoir.map(section)}</div>
+          {autres.map(section)}
+          <Repli titre="Carte" resume={carte.length ? `${pluriel(carte.length, 'plat')}${carteARevoir ? ` · ${carteARevoir} à revoir` : ' · tout est bon'}` : 'aucun plat relié'}
+            ouvert={ouverts.has('carte')} onBasculer={() => { basculer('carte'); }}>
+            <SectionCarte lignes={carte} regles={d.regles} onPrix={(l, p) => void enregistrerPrix(l, p)} />
+          </Repli>
+          {nbYokitup > 0 && <div className="fdoc-ecran"><Repli titre="À regarder dans Yokitup" resume={pluriel(nbYokitup, 'point')} ouvert={ouverts.has('yokitup')} onBasculer={() => { basculer('yokitup'); }}>
+            <div className="rt-aregarder">
+              {aRanger.length > 0 && <p><strong>Hors des menus</strong> {aRanger.map(x => x.recette.nom).join(', ')}
+                <span>Ajouter la fiche à un temps dans Menus (la relier d'abord dans Config &gt; Yokitup si besoin).</span></p>}
+              {aRelier.length > 0 && <p><strong>Non reliées</strong> {aRelier.map(r => r.plat).join(', ')}
+                <span>Si le plat est à la carte, le relier dans Config &gt; Yokitup.</span></p>}
+              {sansPrix.length > 0 && <p><strong>Sans prix, comptés 0 €</strong> {sansPrix.join(', ')}
+                <span>Leur donner un prix dans Yokitup s'ils ne sont pas gratuits.</span></p>}
+            </div>
+          </Repli></div>}
         </div>
       </div>
       {edition === 'regles' && <ReglesFormulaire regles={d.regles} onFermer={async ok => { setEdition(null); if (ok) await charger(); }} />}
@@ -115,6 +137,48 @@ export function Ratio() {
         platsYokitup={[...new Set(d.recettes.map(r => r.plat))].sort((a, b) => a.localeCompare(b, 'fr'))} ordre={d.budgets.indexOf(edition) + 1} regles={d.regles}
         onFermer={async ok => { setEdition(null); if (ok) await charger(); }} />}
     </>
+  );
+}
+
+const VERDICT: Record<Pastille, string> = { vert: 'Bon ratio', ambre: 'Ratio juste', rouge: 'Ratio trop bas' };
+const sansCentimes = (n: number): string => euros(n).replace(',00', '');
+
+/** Carte d'un menu (écran seulement) : la réponse d'abord (bon ratio ou non), puis ce qu'il reste de marge et la jauge. */
+function Bilan({ m, ouvert, onBasculer, onModifier }: { m: MenuVerifie; ouvert: boolean; onBasculer: () => void; onModifier: () => void }) {
+  const b = m.budget, p = m.pastille;
+  const part = m.coutReel === null || m.totalApresPerte <= 0 ? 0 : Math.min(1, Math.max(0, m.coutReel / m.totalApresPerte));
+  const minimum = m.totalApresPerte > 0 ? m.prixHt / m.totalApresPerte : null;
+  const phrase = !m.menuTrouve ? `Menu « ${b.menuHub} » introuvable dans Menus`
+    : m.ecart === null ? 'Un plat à vérifier : voir le détail'
+      : m.ecart <= 0 ? `${euros(-m.ecart)} de marge par couvert` : `${euros(m.ecart)} de trop par couvert`;
+  return (
+    <article className={`rt-bilan rt-ton-${p ?? 'neutre'}`} aria-label={b.nom}>
+      <div className="rt-b-tete"><span className="rt-b-nom">{b.nom}</span><span className="rt-b-prix">{sansCentimes(b.prixTtc)}</span></div>
+      <div className="rt-b-verdict"><span className="rt-point" aria-hidden="true" />{p ? VERDICT[p] : 'À compléter'}</div>
+      <div className="rt-b-phrase">{phrase}</div>
+      {m.coutReel !== null && <>
+        <div className="rt-jauge" aria-hidden="true"><span style={{ width: `${(part * 100).toFixed(1)}%` }} /></div>
+        <div className="rt-b-chiffres"><span>Matière au pire <strong>{euros(m.coutReel)}</strong> sur {euros(m.totalApresPerte)}</span>
+          {m.coefficientReel !== null && <span>coef. <strong>{coef(m.coefficientReel)}</strong>{minimum !== null && <> · au moins {coef(minimum)}</>}</span>}</div>
+      </>}
+      <div className="rt-b-actions">
+        <button type="button" className="btn btn-g btn-sm" aria-expanded={ouvert} aria-label={`${ouvert ? 'Masquer' : 'Voir'} le détail — ${b.nom}`} onClick={onBasculer}>
+          {ouvert ? 'Masquer le détail' : 'Voir le détail'}</button>
+        <button type="button" className="btn btn-g btn-sm" onClick={onModifier}>Modifier</button>
+      </div>
+    </article>
+  );
+}
+
+/** Partie de la feuille repliée à l'écran (un titre et un résumé), toujours dépliée à l'impression. */
+function Repli({ titre, resume, ouvert, onBasculer, children }: { titre: string; resume: string; ouvert: boolean; onBasculer: () => void; children: ReactNode }) {
+  return (
+    <div className={`rt-repli${ouvert ? ' rt-ouvert' : ''}`}>
+      <button type="button" className="rt-repli-tete fdoc-ecran" aria-expanded={ouvert} onClick={onBasculer}>
+        <span className="rt-repli-titre">{titre}</span><span className="rt-repli-resume">{resume}</span><span className="rt-repli-fl" aria-hidden="true">{ouvert ? '−' : '+'}</span>
+      </button>
+      <div className="rt-repli-corps">{children}</div>
+    </div>
   );
 }
 
@@ -126,7 +190,7 @@ function compte(renvois: readonly Renvoi[], etat: string, etatPluriel = etat): s
 }
 
 /** En tête : ce qui demande une action, avec un lien vers chaque ligne concernée (jamais imprimé). */
-function Alertes({ alertes }: { alertes: ReturnType<typeof resume> }) {
+function Alertes({ alertes, onVoir }: { alertes: ReturnType<typeof resume>; onVoir: (ancre: string) => void }) {
   type Ligne = { cle: string; ton: Pastille | 'neutre'; titre: string; renvois: Renvoi[]; nombre?: number };
   const toutes: Ligne[] = [
     { cle: 'hors', ton: 'rouge', titre: compte(alertes.horsBudget, 'hors budget'), renvois: alertes.horsBudget },
@@ -146,7 +210,7 @@ function Alertes({ alertes }: { alertes: ReturnType<typeof resume> }) {
           <span className="rt-point" aria-hidden="true" />
           <strong>{l.titre}</strong>
           <span className="rt-renvois">{l.renvois.map(r => (
-            <a key={r.ancre} href={`#${r.ancre}`} className="rt-renvoi" onClick={e => { e.preventDefault(); viser(r.ancre); }}>{r.nom}{r.ou && <span> {r.ou}</span>}</a>
+            <a key={r.ancre} href={`#${r.ancre}`} className="rt-renvoi" onClick={e => { e.preventDefault(); onVoir(r.ancre); }}>{r.nom}{r.ou && <span> {r.ou}</span>}</a>
           ))}</span>
         </div>
       ))}
@@ -165,28 +229,26 @@ function NomTemps({ nom }: { nom: string }) {
   return n ? <><span className="rt-long">{nom}</span><span className="rt-court" aria-hidden="true">T{n}</span></> : <>{nom}</>;
 }
 
-/** Un menu : une ligne par plat (temps, plat, coût, budget du temps après perte, écart), puis le menu entier. */
-function SectionMenu({ m, onModifier }: { m: MenuVerifie; onModifier: () => void }) {
+/** Un menu : une ligne par plat (le temps et son budget après perte, plat, coût, écart), puis le menu entier. Replié à l'écran, toujours imprimé. */
+function SectionMenu({ m, ouvert }: { m: MenuVerifie; ouvert: boolean }) {
   const b = m.budget;
   return (
-    <section className="rt-menu" aria-label={b.nom} id={m.ancre}>
+    <section className={`rt-menu${ouvert ? ' rt-ouvert' : ''}`} aria-label={b.nom} id={m.ancre}>
       <div className="fdoc-ptitle rt-titre">
         <span>{b.nom}</span>
-        <span className="rt-titre-d"><span className="rt-prix-menu">{euros(b.prixTtc).replace(',00', '')}{m.coefficientReel !== null && <> · coef. {coef(m.coefficientReel)}</>}</span>
-          <button type="button" className="btn btn-g btn-sm fdoc-ecran rt-modifier" onClick={onModifier}>Modifier</button></span>
+        <span className="rt-prix-menu">{sansCentimes(b.prixTtc)}{m.coefficientReel !== null && <> · coef. {coef(m.coefficientReel)}</>}</span>
       </div>
       {!m.menuTrouve && <p className="rt-vide">Menu « {b.menuHub} » introuvable dans l'onglet Menus.</p>}
       <table className="fdoc-table rt-table">
-        <thead><tr><th scope="col" className="rt-c-temps">Temps</th><th scope="col">Plat</th><th scope="col">Coût</th><th scope="col">Budget</th><th scope="col">Écart</th></tr></thead>
+        <thead><tr><th scope="col" className="rt-c-temps">Temps</th><th scope="col">Plat</th><th scope="col">Coût</th><th scope="col">Écart</th></tr></thead>
         <tbody>
           {m.temps.flatMap((t, i) => {
-            const nom = <th scope="row" className="rt-c-temps" rowSpan={Math.max(1, t.plats.length)}><NomTemps nom={t.nom} /></th>;
-            const budget = euros(t.apresPerte);
-            if (!t.plats.length) return [<tr key={i} className="rt-debut"><>{nom}</><td className="rt-vide">—</td><td /><td>{budget}</td><td /></tr>];
+            const nom = <th scope="row" className="rt-c-temps" rowSpan={Math.max(1, t.plats.length)}><NomTemps nom={t.nom} /><span className="rt-budget-temps">{euros(t.apresPerte)}</span></th>;
+            if (!t.plats.length) return [<tr key={i} className="rt-debut"><>{nom}</><td className="rt-vide">—</td><td /><td /></tr>];
             return t.plats.map((p, k) => <LignePlat key={p.ancre} p={p} version={b.version} debut={k === 0} nomTemps={k === 0 ? nom : null} />);
           })}
-          <tr className="rt-total"><th scope="row" colSpan={2}>Menu entier</th>
-            <td>{m.coutReel === null ? <span className="rt-vide">incomplet</span> : euros(m.coutReel)}</td><td>{euros(m.totalApresPerte)}</td>
+          <tr className="rt-total"><th scope="row" colSpan={2}>Menu entier, au pire <span className="rt-budget-temps">budget {euros(m.totalApresPerte)}</span></th>
+            <td>{m.coutReel === null ? <span className="rt-vide">incomplet</span> : euros(m.coutReel)}</td>
             <td>{m.pastille && m.ecart !== null && <Ecart p={m.pastille} ecart={m.ecart} />}</td></tr>
         </tbody>
       </table>
@@ -195,22 +257,21 @@ function SectionMenu({ m, onModifier }: { m: MenuVerifie; onModifier: () => void
 }
 
 function LignePlat({ p, version, debut, nomTemps }: { p: PlatVerifie; version: string; debut: boolean; nomTemps: ReactNode }) {
-  // supplément payé par le client, et à côté le supplément conseillé (rouge s'il ne couvre pas le dépassement)
+  // supplément payé par le client (rouge s'il ne couvre pas le dépassement : le conseil est dans « Modifier »)
   const court = p.supplement !== null && p.conseille !== null && p.supplement < p.conseille;
   return (
     <tr id={p.ancre} className={debut ? 'rt-debut' : undefined}>
       {nomTemps}
       <td className="rt-c-plat" title={p.nom}>{p.court}
-        {p.horsFormule !== null && <span className="rt-tag">hors formule</span>}
-        {p.supplement !== null && <span className={`rt-tag${court ? ' rt-tag-court' : ''}`}>+{euros(p.supplement).replace(',00', '')}
-          {p.conseille !== null && <span className="rt-conseil"> · conseillé +{euros(p.conseille).replace(',00', '')}</span>}</span>}
+        {p.horsFormule !== null && <span className="rt-tag">hors formule {sansCentimes(p.horsFormule)}</span>}
+        {p.supplement !== null && <span className={`rt-tag${court ? ' rt-tag-court' : ''}`}>+{sansCentimes(p.supplement)}</span>}
       </td>
       {p.probleme
-        ? <td colSpan={3} className="rt-probleme" title={ACTION[p.probleme](version)}>{PROBLEME_COURT[p.probleme](version)}</td>
+        ? <td colSpan={2} className="rt-probleme" title={ACTION[p.probleme](version)}>{PROBLEME_COURT[p.probleme](version)}</td>
         : p.horsFormule !== null
-          ? <><td>{p.cout === null ? '—' : euros(p.cout)}</td><td title="prix hors formule">{euros(p.horsFormule)}</td>
-            <td>{p.pastille && p.coefficientHorsFormule !== null && <span className={`rt-ecart rt-txt-${p.pastille}`}><span className={`rt-point rt-${p.pastille}`} aria-hidden="true" /><span className="rt-long">coef. </span>{coef(p.coefficientHorsFormule)}<span className="rt-cache"> · {LIBELLE[p.pastille]}</span></span>}</td></>
-          : <><td>{p.cout === null ? '—' : euros(p.cout)}</td><td>{euros(p.budget)}</td><td>{p.pastille && p.ecart !== null && <Ecart p={p.pastille} ecart={p.ecart} />}</td></>}
+          ? <><td>{p.cout === null ? '—' : euros(p.cout)}</td>
+            <td>{p.pastille && p.coefficientHorsFormule !== null && <span className={`rt-ecart rt-txt-${p.pastille}`}><span className={`rt-point rt-${p.pastille}`} aria-hidden="true" />coef. {coef(p.coefficientHorsFormule)}<span className="rt-cache"> · {LIBELLE[p.pastille]}</span></span>}</td></>
+          : <><td>{p.cout === null ? '—' : euros(p.cout)}</td><td>{p.pastille && p.ecart !== null && <Ecart p={p.pastille} ecart={p.ecart} />}</td></>}
     </tr>
   );
 }

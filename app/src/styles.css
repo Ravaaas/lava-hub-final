@@ -926,6 +926,49 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .rt-aregarder strong{margin-right:0.35rem;color:#221818}
 .rt-aregarder p span{display:block;color:#9a8585;font-size:0.8125rem}
 .rt-apercu{margin-top:4px;font-size:14px;color:var(--ink2)}
+/* Ratio : une carte par menu (la réponse d'abord), détail replié à l'écran, tout déplié à l'impression */
+.rt-bilans{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin:0 0 8px}
+.rt-bilan{display:flex;flex-direction:column;gap:6px;padding:16px 18px 14px;background:var(--bg);border-radius:var(--r-lg);box-shadow:var(--sh1);border-top:4px solid #9a9aa0}
+.rt-bilan.rt-ton-vert{border-top-color:#1a7f37}.rt-bilan.rt-ton-ambre{border-top-color:#d98a00}.rt-bilan.rt-ton-rouge{border-top-color:#c4321f}
+.rt-b-tete{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.rt-b-nom{font-size:14px;font-weight:600;color:var(--ink2)}
+.rt-b-prix{font-size:14px;font-weight:600;color:var(--ink2);font-variant-numeric:tabular-nums}
+.rt-b-verdict{display:flex;align-items:center;gap:8px;font-size:22px;font-weight:700;line-height:1.2;color:var(--ink)}
+.rt-b-verdict .rt-point{width:12px;height:12px}
+.rt-ton-vert .rt-b-verdict{color:var(--ok)}.rt-ton-ambre .rt-b-verdict{color:var(--warn-tx)}.rt-ton-rouge .rt-b-verdict{color:var(--danger-tx)}
+.rt-b-phrase{font-size:15px;font-weight:500;color:var(--ink)}
+.rt-jauge{height:8px;margin:4px 0 0;border-radius:4px;background:var(--fill);overflow:hidden}
+.rt-jauge>span{display:block;height:100%;border-radius:4px;background:#9a9aa0}
+.rt-ton-vert .rt-jauge>span{background:#1a7f37}.rt-ton-ambre .rt-jauge>span{background:#d98a00}.rt-ton-rouge .rt-jauge>span{background:#c4321f}
+.rt-b-chiffres{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 10px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.rt-b-chiffres strong{color:var(--ink);font-weight:600}
+.rt-b-actions{display:flex;gap:8px;margin-top:6px}
+.rt-b-actions .btn{text-transform:none;letter-spacing:0}
+.rt-note{margin:0 4px 16px;font-size:12.5px;color:var(--ink2)}
+.rt-repli+.rt-repli,.rt-duo+.rt-repli,.rt-menu+.rt-repli,.fdoc-body>.fdoc-ecran{margin-top:0.75rem}
+.rt-repli-tete{display:flex;align-items:center;gap:10px;width:100%;padding:12px 2px;border:0;border-top:1px solid #F1E6E6;background:none;font:inherit;text-align:left;cursor:pointer;color:#221818}
+.rt-repli-titre{font-size:0.8125rem;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#B5433C}
+.rt-repli-resume{flex:1;font-size:0.875rem;color:#6B5C5C}
+.rt-repli-fl{font-size:1.25rem;line-height:1;color:#9a8585}
+.rt-repli-tete:focus-visible{outline:2px solid #B5433C;outline-offset:2px}
+.rt-budget-temps{display:block;font-size:0.75rem;font-weight:500;color:#b3a5a5;letter-spacing:0;text-transform:none}
+.rt-total .rt-budget-temps{display:inline;margin-left:0.4rem}
+.rt-table tbody tr.rt-total th{white-space:normal}
+@media screen{
+  .rt-papier{display:none!important}
+  .fdoc-ratio{min-height:0}
+  .fdoc-ratio .fdoc-body{padding-bottom:1.5rem}
+  .rt-menu:not(.rt-ouvert){display:none}
+  .rt-repli:not(.rt-ouvert)>.rt-repli-corps{display:none}
+  .rt-repli .rt-carte>.rt-titre>span:first-child{visibility:hidden}
+  .rt-repli .rt-carte{margin-top:0}
+}
+@media (max-width:600px){
+  .rt-bilans{grid-template-columns:1fr;gap:10px}
+  .rt-bilan{padding:14px 16px 12px}
+  .rt-b-verdict{font-size:20px}
+  .rt-total .rt-budget-temps{display:block;margin-left:0}
+}
 @keyframes rt-vise{0%,40%{background-color:#FBE9E7}100%{background-color:#fff}}
 .rt-vise>td,.rt-vise>th,.rt-menu.rt-vise .rt-table td{animation:rt-vise 2.2s cubic-bezier(.16,1,.3,1)}
 @media (prefers-reduced-motion:reduce){.rt-vise>td,.rt-vise>th{animation:none}}
@@ -968,4 +1011,6 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .rt-ecart{gap:1mm}
   .rt-prix{width:auto}
   .rt-serre .rt-table tbody td,.rt-serre .rt-table tbody th{font-size:7pt;padding-top:0.15mm;padding-bottom:0.15mm}
+  .rt-budget-temps{font-size:6pt}
+  .rt-repli .rt-carte{margin-top:2.5mm}
 }
