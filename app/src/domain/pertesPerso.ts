@@ -50,6 +50,34 @@ export function produitsFrequents<T extends { cle: string }>(usages: readonly { 
     .map(x => x.p);
 }
 
+/** Produits proposés d'emblée pour déclarer une perte : les plus souvent perdus d'abord, puis les produits fréquents du repas perso. */
+export function produitsPerteProposes(pertes: readonly { produit: string; unite: UnitePerte }[], frequentsPerso: readonly ProduitPerso[], max = 8): { nom: string; unite: UnitePerte }[] {
+  const n = new Map<string, number>();
+  for (const p of pertes) n.set(p.produit, (n.get(p.produit) ?? 0) + 1);
+  const perdus = [...n].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'fr')).map(([nom]) => ({ nom, unite: uniteDejaUtilisee(nom, pertes) ?? 'kg' }));
+  const autres = frequentsPerso.filter(p => !n.has(p.nom)).map(p => ({ nom: p.nom, unite: p.unite }));
+  return [...perdus, ...autres].slice(0, max);
+}
+
+/** Unité de la dernière perte déclarée pour ce produit (`pertes` du plus ancien au plus récent). */
+function uniteDejaUtilisee(nom: string, pertes: readonly { produit: string; unite: UnitePerte }[]): UnitePerte | null {
+  const cle = nom.trim().toUpperCase();
+  return pertes.filter(p => p.produit === cle).at(-1)?.unite ?? null;
+}
+
+/** Unité proposée pour un produit tapé : celle de sa dernière perte, sinon celle du produit du repas perso, sinon « portion » pour un plat ; null = on ne touche pas. */
+export function uniteProposee(nom: string, pertes: readonly { produit: string; unite: UnitePerte }[], produits: readonly ProduitPerso[], plats: readonly string[]): UnitePerte | null {
+  const cle = nom.trim().toUpperCase();
+  if (!cle) return null;
+  return uniteDejaUtilisee(cle, pertes) ?? produits.find(p => p.nom === cle)?.unite ?? (plats.some(x => x.trim().toUpperCase() === cle) ? 'portion' : null);
+}
+
+/** Jours avec une saisie ou un commentaire, pas encore validés, du plus ancien au plus récent. */
+export function joursAValider(joursSaisis: readonly string[], joursValides: readonly string[]): string[] {
+  const valides = new Set(joursValides);
+  return [...new Set(joursSaisis)].filter(d => d && !valides.has(d)).sort();
+}
+
 // ── Dates (format AAAA-MM-JJ, heure de Paris) ──
 const enDate = (d: string) => { const [a, m, j] = d.split('-').map(Number); return new Date(a ?? 0, (m ?? 1) - 1, j ?? 1, 12); };
 const versTexte = (x: Date) => x.toLocaleDateString('sv-SE');

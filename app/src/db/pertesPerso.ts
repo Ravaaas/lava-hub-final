@@ -1,6 +1,6 @@
 // Pertes & Perso : tables perso_* et pertes, Edge Function « recap-pertes » (email hebdomadaire).
 import { supabase } from '../lib/supabase';
-import { RAISONS, UNITES_PERTE, UNITES_PRODUIT, type CommentairePerso, type Perte, type ProduitPerso, type Raison, type SaisiePerso, type UnitePerte, type UniteProduit, type ValidationPerso } from '../domain/pertesPerso';
+import { RAISONS, UNITES_PERTE, UNITES_PRODUIT, joursAValider, type CommentairePerso, type Perte, type ProduitPerso, type Raison, type SaisiePerso, type UnitePerte, type UniteProduit, type ValidationPerso } from '../domain/pertesPerso';
 import { texte } from './lecture';
 import { OK, prudent, verifier, type Resultat } from './resultat';
 
@@ -23,6 +23,25 @@ export async function chargerUsages(du: string, au: string): Promise<{ date: str
   const r = await supabase.from('perso_saisies').select('date,produit_cle,quantite').gte('date', du).lte('date', au);
   if (r.error) throw new Error(r.error.message);
   return r.data.filter(x => Number(x.quantite) > 0).map(x => ({ date: texte(x.date), cle: texte(x.produit_cle) }));
+}
+
+/** Pertes déclarées entre `du` et `au` (produit et unité), de la plus ancienne à la plus récente : produits proposés et unité retenue. */
+export async function chargerPertesRecentes(du: string, au: string): Promise<{ produit: string; unite: UnitePerte }[]> {
+  const r = await supabase.from('pertes').select('produit,unite,cree_le').gte('date', du).lte('date', au).order('cree_le');
+  if (r.error) throw new Error(r.error.message);
+  return r.data.map(x => ({ produit: texte(x.produit), unite: unite<UnitePerte>(UNITES_PERTE, texte(x.unite), 'kg') }));
+}
+
+/** Jours entre `du` et `au` où l'équipe a saisi une quantité ou un commentaire et que l'admin n'a pas encore validés. */
+export async function chargerJoursAValider(du: string, au: string): Promise<string[]> {
+  const [s, c, v] = await Promise.all([
+    supabase.from('perso_saisies').select('date,quantite').gte('date', du).lte('date', au),
+    supabase.from('perso_commentaires').select('date').gte('date', du).lte('date', au),
+    supabase.from('perso_validations').select('date').gte('date', du).lte('date', au),
+  ]);
+  const erreur = [s, c, v].find(r => r.error)?.error;
+  if (erreur) throw new Error(erreur.message);
+  return joursAValider([...(s.data ?? []).filter(x => Number(x.quantite) > 0), ...(c.data ?? [])].map(x => texte(x.date)), (v.data ?? []).map(x => texte(x.date)));
 }
 
 /** Tout ce qui concerne les jours `du` → `au` (inclus), plus la liste complète des produits. */
@@ -118,9 +137,9 @@ export async function envoyerRecap(semaine: string): Promise<Resultat & { destin
 }
 
 /** Mise à jour en direct des tables Pertes & Perso. Renvoie la fonction d'arrêt. */
-export function surModificationPerso(rappel: () => void): () => void {
+export function surModificationPerso(rappel: () => void, nom = 'lava-perso'): () => void {
   const canal = (['perso_produits', 'perso_saisies', 'perso_commentaires', 'perso_validations', 'pertes'] as const)
-    .reduce((c, table) => c.on('postgres_changes', { event: '*', schema: 'public', table }, rappel), supabase.channel('lava-perso'))
+    .reduce((c, table) => c.on('postgres_changes', { event: '*', schema: 'public', table }, rappel), supabase.channel(nom))
     .subscribe();
   return () => { void supabase.removeChannel(canal); };
 }

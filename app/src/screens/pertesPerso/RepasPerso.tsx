@@ -20,7 +20,7 @@ const sans = <T,>(o: Record<string, T>, cles: readonly string[]): Record<string,
 type Etat = 'envoi' | 'ok' | 'err';
 
 /** Repas du personnel : quantité utilisée par produit pour le jour choisi, enregistrée automatiquement. */
-export function RepasPerso({ jour, setJour }: { jour: string; setJour: (d: string) => void }) {
+export function RepasPerso({ jour, setJour, onPerte }: { jour: string; setJour: (d: string) => void; onPerte: () => void }) {
   const { moi, admin } = useMoi();
   const { journal } = useDonnees();
   const notifier = useNotifier();
@@ -194,6 +194,7 @@ export function RepasPerso({ jour, setJour }: { jour: string; setJour: (d: strin
           </div>
         );
       })}
+      {d && <button type="button" className="btn btn-g pp-vers-pertes" onClick={() => { void envoyer(); onPerte(); }}><Icone nom="plus" />Déclarer une perte</button>}
       {d && <div className="cl">
         <div className="fsect">Commentaires</div>
         {autres.map(c => <div key={c.email} className="ci pp-cmt"><div><small>{c.nom}{c.heure ? ' · ' + c.heure : ''}</small><div>{c.texte}</div></div></div>)}

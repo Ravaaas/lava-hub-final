@@ -542,11 +542,13 @@ for (const [nom, fois] of [['vraie carte (15 plats)', 1], ['carte de 30 plats', 
 
 scenario('Fiche allergènes — cuisine', { ficheImprimee: true }, async (a) => {
   await a.connexion('Cuisine', 'Hugo PETIT');
+  check('pastille sur l\'onglet Menus, visible de partout', await a.existe('Menus — fiche allergènes à réimprimer'));
   await a.onglet('Menus');
   check('cuisine : voit « À réimprimer »', await a.attend('À réimprimer'));
   await a.clic('Voir la fiche allergènes');
   await a.imprime('Imprimer'); await a.clic('Oui, elle est imprimée');
   check('cuisine : sa réimpression solde l\'alerte', !!(await a.attendEcriture('allergenes_imprimes', 'POST')) && await a.attendPlus('À réimprimer'));
+  check('… et la pastille de l\'onglet Menus', !(await a.existe('Menus — fiche allergènes à réimprimer')));
 });
 
 scenario('Groupes', { anciensMenus: true }, async (a, page) => {
@@ -1216,7 +1218,7 @@ scenario('Pertes & Perso — cuisinier', {}, async (a, page, base) => {
   await a.clic('Pertes');
   await a.clic('Ajouter la perte');
   check('perte vide refusée', await a.attend('Indique le produit ou la recette'));
-  await a.remplir('Produit ou recette', 'saumon'); await a.remplir('Quantité perdue', '0,8'); await a.remplir('Raison', 'Autre');
+  await a.remplir('Produit ou recette', 'saumon'); await a.remplir('Quantité perdue', '0,8'); await a.clic('Autre');
   await a.clic('Ajouter la perte');
   check('raison « Autre » sans précision refusée', await a.attend('Précise la raison') && !a.ecritures('pertes', 'POST').length);
   await a.remplir('Précision', 'Odeur douteuse');
@@ -1317,9 +1319,45 @@ scenario('Pertes & Perso — produits trouvés, cuisinier', {}, async (a, page, 
   check('cuisine : quantité d\'un produit de la liste reportée', !!(await a.attendEcriture('perso_saisies', 'POST')) && base.db.perso_saisies.some(x => x.produit_cle === 'creme' && x.quantite === 0.5));
 });
 
+scenario('Pertes en quelques touches', {}, async (a, page, base) => {
+  const perte = (n, produit, unite) => ({ id: 'p' + n + produit, date: jourLocal(n), produit, quantite: 1, unite, raison: 'DLC dépassée', precision: '', saisi_par: 'Julie', saisi_email: 'julie.martin@lava-hub.local', cree_le: new Date(Date.now() + n * 864e5).toISOString() });
+  base.db.pertes.push(perte(-5, 'SAUMON', 'kg'), perte(-2, 'SAUMON', 'pièce'));
+  for (const n of [-2, -3]) base.db.perso_saisies.push({ date: jourLocal(n), produit_cle: 'riz_basmati', quantite: 1, saisi_par: 'Hugo', saisi_email: 'hugo.petit@lava-hub.local', modifie_le: new Date().toISOString() });
+  check('connexion cuisine', await a.connexion('Cuisine', 'Hugo PETIT'));
+  check('cuisine : pas de pastille « à valider »', !(await a.existe('à valider')));
+  await a.onglet('Pertes & Perso');
+  await a.clic('Déclarer une perte');
+  check('accès direct depuis le repas perso, produits proposés : plus perdus puis fréquents du repas perso', await a.attend('Souvent perdus') && await a.enOrdre(['Souvent perdus', 'SAUMON', 'RIZ BASMATI', 'Produit ou recette']));
+  await a.clic('SAUMON');
+  check('un produit proposé : nom rempli, unité de sa dernière perte', (await a.champ('Produit ou recette'))?.valeur === 'SAUMON' && await a.estActif('pièce'));
+  await a.remplir('Produit ou recette', 'tarte au citron');
+  check('un plat : en portion', await a.estActif('portion'));
+  await a.remplir('Produit ou recette', 'crème');
+  check('un produit du repas perso : son unité', await a.estActif('L'));
+  check('raisons en boutons, pas de précision demandée d\'office', await a.existe('DLC dépassée') && await a.existe('Retour client') && !(await a.champ('Précision')));
+  await a.clic('Autre');
+  check('« Autre » demande une précision', !!(await a.champ('Précision')));
+  await a.clic('DLC dépassée');
+  await a.remplir('Quantité perdue', '2');
+  await a.clic('Ajouter la perte');
+  const e = await a.attendEcriture('pertes', 'POST');
+  check('perte enregistrée en quelques touches', !!e && e.corps.produit === 'CRÈME' && e.corps.unite === 'L' && e.corps.raison === 'DLC dépassée' && e.corps.precision === '', JSON.stringify(e && e.corps));
+});
+
+scenario('Journées à valider', {}, async (a, page, base) => {
+  check('connexion admin', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
+  check('pastille : la veille saisie mais pas validée', await a.attendClic('Pertes & Perso — 1 journée à valider'));
+  await a.onglet('Pertes & Perso');
+  await a.clic('Jour précédent');
+  await a.clic('Valider la journée'); await a.clic('Valider');
+  await a.attendEcriture('perso_validations', 'POST');
+  await a.onglet('Fiche Technique');
+  check('journée validée : la pastille disparaît', await a.attendClic('Pertes & Perso') && !(await a.existe('à valider')));
+});
+
 scenario('Téléphone', { mobile: true }, async (a, page) => {
   check('connexion sur téléphone', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
-  const barre = () => page.evaluate(() => [...document.querySelectorAll('nav.tabs button')].filter(__t.visible).map(b => __t.norm(b.innerText)));
+  const barre = () => page.evaluate(() => [...document.querySelectorAll('nav.tabs button')].filter(__t.visible).map(b => __t.norm(b.querySelector('.l-short').innerText)));
   check('barre du bas admin : 5 onglets et « Plus »', JSON.stringify(await barre()) === JSON.stringify(['fiches', 'recettes', 'menus', 'groupes', 'pertes', 'plus']), JSON.stringify(await barre()));
   const debords = [];
   for (const nom of ['Fiches', 'Recettes', 'Menus', 'Groupes', 'Pertes', 'Ratio', 'Config', 'Journal']) {
@@ -1337,7 +1375,7 @@ scenario('Téléphone', { mobile: true }, async (a, page) => {
 
 scenario('Téléphone — cuisine', { mobile: true }, async (a, page) => {
   check('connexion cuisine sur téléphone', await a.connexion('Cuisine', 'Hugo PETIT'));
-  const barre = await page.evaluate(() => [...document.querySelectorAll('nav.tabs button')].filter(__t.visible).map(b => __t.norm(b.innerText)));
+  const barre = await page.evaluate(() => [...document.querySelectorAll('nav.tabs button')].filter(__t.visible).map(b => __t.norm(b.querySelector('.l-short').innerText)));
   check('cuisine : pas de « Plus »', JSON.stringify(barre) === JSON.stringify(['fiches', 'recettes', 'menus', 'groupes', 'pertes']), JSON.stringify(barre));
 });
 

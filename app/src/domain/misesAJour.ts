@@ -3,6 +3,16 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-06",
+    titre: "Pertes en quelques touches",
+    desc: "Dans Pertes, les produits les plus souvent perdus (puis les produits fréquents du repas perso) sont proposés en boutons. L'unité se remplit seule : celle de la dernière perte de ce produit, sinon celle du repas perso, sinon « portion » pour un plat. Les raisons sont des boutons et la précision n'est demandée que pour « Autre ». Un bouton « Déclarer une perte » est aussi dans Repas perso.",
+  },
+  {
+    date: "2026-12-06",
+    titre: "Pastilles « À réimprimer » et « journées à valider »",
+    desc: "Quand la fiche allergènes de la carte a changé depuis sa dernière impression, une pastille rouge s'affiche sur l'onglet Menus, pour toute l'équipe. Pour les admins, l'onglet Pertes & Perso affiche le nombre de journées des deux dernières semaines saisies mais pas encore validées.",
+  },
+  {
+    date: "2026-12-06",
     titre: "Formulaire de groupe en rubriques",
     desc: "Le formulaire d'un groupe est rangé en cinq rubriques : le groupe, le référent, les allergies et régimes, le menu, puis boissons et règlement (avec les notes). Sur téléphone, seule la première est ouverte ; les autres tiennent sur une ligne avec leur résumé et s'ouvrent d'un geste. Sur ordinateur, tout reste ouvert.",
   },

@@ -17,6 +17,11 @@ import { PertesPerso } from './pertesPerso/PertesPerso';
 import { Ratio } from './ratio/Ratio';
 import { chargerRatio } from '../db/ratio';
 import { nbHorsBudget } from '../domain/ratio';
+import { etatFiche } from '../domain/allergenesMenus';
+import { decaler } from '../domain/pertesPerso';
+import { aujourdhui } from '../domain/groupes';
+import { pluriel } from '../domain/texte';
+import { chargerJoursAValider, surModificationPerso } from '../db/pertesPerso';
 
 type Onglet = 'journal' | 'fiches' | 'recettes' | 'menus' | 'groupes' | 'pertes' | 'ratio' | 'config';
 const ONGLETS: readonly Onglet[] = ['journal', 'fiches', 'recettes', 'menus', 'groupes', 'pertes', 'ratio', 'config'];
@@ -44,21 +49,24 @@ function basculerTheme() {
 export function Coque() {
   const { moi, admin, role } = useMoi();
   const { deconnecter } = useSession();
-  const { fiches, fichesRecette, groupes, menus, synchro } = useDonnees();
+  const { fiches, fichesRecette, groupes, menus, fichesImprimees, synchro } = useDonnees();
   const notifier = useNotifier();
   const [ongletVoulu, setOngletVoulu] = useState<Onglet>(() => ongletGarde(moi.email));
   const [menuOuvert, setMenuOuvert] = useState(false);
   const [plusOuvert, setPlusOuvert] = useState(false);
   const [mdp, setMdp] = useState(false);
   const horsBudget = useHorsBudget(admin, ongletVoulu, menus, fichesRecette);
+  const aValider = useJoursAValider(admin, ongletVoulu);
+  // fiche allergènes de la carte changée depuis la dernière impression : pastille sur Menus pour toute l'équipe
+  const aReimprimer = !!etatFiche(fichesRecette, menus, fichesImprimees).ecart;
 
-  const tous: { id: Onglet; icone: NomIcone; long: string; court: string; badge?: number; alerte?: string; admin?: true; cuisine?: true; plus?: true }[] = [
+  const tous: { id: Onglet; icone: NomIcone; long: string; court: string; badge?: number; alerte?: string; pastille?: string; admin?: true; cuisine?: true; plus?: true }[] = [
     { id: 'journal', icone: 'clock', long: 'Journal', court: 'Journal', admin: true, plus: true },
     { id: 'fiches', icone: 'file', long: 'Fiche Technique', court: 'Fiches', badge: fiches.length },
     { id: 'recettes', icone: 'book', long: 'Fiche Recette', court: 'Recettes', badge: fichesRecette.length },
-    { id: 'menus', icone: 'utensils', long: 'Menus', court: 'Menus' },
+    { id: 'menus', icone: 'utensils', long: 'Menus', court: 'Menus', ...(aReimprimer ? { alerte: 'fiche allergènes à réimprimer', pastille: '!' } : {}) },
     { id: 'groupes', icone: 'users', long: 'Groupes', court: 'Groupes', badge: groupesFiltres(groupes, 'avenir').length },
-    { id: 'pertes', icone: 'clipboard', long: 'Pertes & Perso', court: 'Pertes', cuisine: true },
+    { id: 'pertes', icone: 'clipboard', long: 'Pertes & Perso', court: 'Pertes', cuisine: true, ...(aValider ? { alerte: `${pluriel(aValider, 'journée')} à valider` } : {}) },
     { id: 'ratio', icone: 'ratio', long: 'Ratio', court: 'Ratio', admin: true, plus: true, ...(horsBudget ? { alerte: `${horsBudget} hors budget` } : {}) },
     { id: 'config', icone: 'sliders', long: 'Config', court: 'Config', admin: true, plus: true },
   ];
@@ -92,7 +100,7 @@ export function Coque() {
             <Icone nom={o.icone} taille={22} className="tb-ic" />
             <span className="l-full">{o.long}</span><span className="l-short">{o.court}</span>
             {o.badge !== undefined && <span className="tbadge">{o.badge}</span>}
-            {o.alerte && <span className="tb-alerte" aria-hidden="true">{o.alerte.split(' ')[0]}</span>}
+            {o.alerte && <span className="tb-alerte" aria-hidden="true">{o.pastille ?? o.alerte.split(' ')[0]}</span>}
           </button>
         ))}
         {dansPlus.length > 0 && (
@@ -129,6 +137,27 @@ function useHorsBudget(admin: boolean, onglet: Onglet, menus: Menu[], frs: Fiche
 }
 
 /** Bouton « Plus » de la barre du bas (téléphone et tablette) : ouvre la liste des onglets rangés. */
+/** Journées des 2 dernières semaines (aujourd'hui exclu) saisies mais pas validées (admin) : relues à l'ouverture,
+ *  en quittant l'onglet Pertes & Perso et quand quelqu'un saisit. */
+function useJoursAValider(admin: boolean, onglet: Onglet): number {
+  const [n, setN] = useState(0);
+  const surPertes = onglet === 'pertes';
+  // Lecture de la base (système externe), admin seulement.
+  useEffect(() => {
+    if (!admin || surPertes) return;
+    let actif = true;
+    const lire = () => {
+      const hier = decaler(aujourdhui(), -1);
+      chargerJoursAValider(decaler(hier, -13), hier).then(j => { if (actif) setN(j.length); }, () => { /* lecture impossible : pas de pastille */ });
+    };
+    lire();
+    let minuterie: number | undefined;
+    const arreter = surModificationPerso(() => { window.clearTimeout(minuterie); minuterie = window.setTimeout(lire, 1500); }, 'lava-perso-a-valider');
+    return () => { actif = false; window.clearTimeout(minuterie); arreter(); };
+  }, [admin, surPertes]);
+  return admin ? n : 0;
+}
+
 function MenuPlus({ actif, alerte, ouvert, setOuvert, children }: { actif: boolean; alerte: string | undefined; ouvert: boolean; setOuvert: (v: boolean) => void; children: ReactNode }) {
   const zone = useRef<HTMLDivElement>(null);
   useEchap(() => { setOuvert(false); }, ouvert);

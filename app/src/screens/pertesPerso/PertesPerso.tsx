@@ -28,7 +28,7 @@ export function PertesPerso() {
           <button key={v} type="button" role="tab" aria-selected={vue === v} className={`log-filter${vue === v ? ' active' : ''}`} onClick={() => { setVue(v); }}>{l}</button>
         ))}
       </div>
-      {vue === 'perso' && <RepasPerso jour={jour} setJour={setJour} />}
+      {vue === 'perso' && <RepasPerso jour={jour} setJour={setJour} onPerte={() => { setVue('pertes'); }} />}
       {vue === 'pertes' && <Pertes jour={jour} setJour={setJour} />}
       {vue === 'recap' && <Recap jour={jour} onOuvrirJour={d => { setJour(d); setVue('perso'); }} />}
       {vue === 'produits' && admin && <Produits />}

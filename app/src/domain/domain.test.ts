@@ -8,7 +8,7 @@ import { alertesGroupe, alertesMenu, mangeursDe, restrictionsServies, libelleSer
 import { deplacer, zoneCadree, dejaCadree, CADRAGE_CENTRE } from './photo';
 import { contactsUniques, csvContacts, erreurGroupe, profilsAEnregistrer, profilsDepuisAnciens, resumeProfils, euros, groupesEnConflit, groupesFiltres, libelleMontant, libelleReglement, lireMontant, lireReglement, montantSaisi } from './groupes';
 import { normNom } from './texte';
-import { categorieProposee, cleProduit, erreurPerte, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, produitsFrequents, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
+import { categorieProposee, cleProduit, erreurPerte, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, produitsFrequents, produitsPerteProposes, uniteProposee, joursAValider, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
 import { scriptPrincipal } from './version';
 import { comparer, grammageYk, libelleVersion, nbEcarts, normaliser, platsYokitup, portionDeVersion, proposerLiens, reprendreGrammages, ressemblance, trierRelies, compteRelies, versionDeReference, type RecetteYk } from './yokitup';
 import type { Fiche, FicheRecette, Groupe, Membre, Menu, Niveau, Profil, ProfilConnexion, StatutFR } from './types';
@@ -453,6 +453,24 @@ describe('à compléter', () => {
     const base = { id: 'g', statut: 'confirme', nom: 'G', date: '2026-12-10', heure: '19:00', pax: 10, enfants: 0, exterieur: false, lieu: '', materiel: '', salle: 'Salle', menu_id: 'm', menu_nom: 'Menu', niveaux: [], profils: [], allergenes: [], regimes: [], effectifs: {}, notes: '', boissons: '', reglement: 'aucun', montant: null, referent: 'Claire' } satisfies Groupe;
     const r = groupesACompleter([base, { ...base, id: 'h', heure: '', menu_id: null, menu_nom: null, reglement: 'acompte', referent: '', exterieur: true }, { ...base, id: 'passe', date: '2026-12-01', heure: '' }], '2026-12-05');
     expect(r.map(x => [x.id, x.manques])).toEqual([['h', ['heure', 'menu', 'lieu', 'montant de l\'acompte', 'référent']]]);
+  });
+});
+
+describe('pertes en quelques touches', () => {
+  const produits: ProduitPerso[] = [{ cle: 'riz', nom: 'RIZ', unite: 'kg', categorie: '', actif: true }, { cle: 'creme', nom: 'CRÈME', unite: 'L', categorie: '', actif: true }];
+  const pertes = [{ produit: 'SAUMON', unite: 'kg' as const }, { produit: 'CRÈME', unite: 'kg' as const }, { produit: 'SAUMON', unite: 'pièce' as const }];
+  it('les plus perdus d\'abord (dernière unité), puis les fréquents du repas perso, sans doublon', () => {
+    expect(produitsPerteProposes(pertes, produits)).toEqual([{ nom: 'SAUMON', unite: 'pièce' }, { nom: 'CRÈME', unite: 'kg' }, { nom: 'RIZ', unite: 'kg' }]);
+    expect(produitsPerteProposes(pertes, produits, 1)).toHaveLength(1);
+  });
+  it('unité : dernière perte, sinon produit du repas perso, sinon portion pour un plat', () => {
+    expect(uniteProposee('saumon', pertes, produits, [])).toBe('pièce');
+    expect(uniteProposee('Riz', pertes, produits, [])).toBe('kg');
+    expect(uniteProposee('tarte au citron', pertes, produits, ['TARTE AU CITRON'])).toBe('portion');
+    expect(uniteProposee('inconnu', pertes, produits, [])).toBeNull();
+  });
+  it('journées à valider : saisies ou commentées, pas validées, sans doublon', () => {
+    expect(joursAValider(['2026-12-02', '2026-11-30', '2026-12-02', '2026-12-03'], ['2026-12-03'])).toEqual(['2026-11-30', '2026-12-02']);
   });
 });
 
