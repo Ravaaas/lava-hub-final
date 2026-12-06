@@ -1,18 +1,19 @@
-import { Fragment, useId, useState } from 'react';
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import type { ContactGroupe, Groupe, Niveau, Plat, PlatCompte, Profil } from '../../domain/types';
 import { ALLERGENES, REGIMES } from '../../domain/allergenes';
-import { REGLEMENTS, SALLES, aujourdhui, dateCourte, erreurGroupe, groupesEnConflit, libelleMontant, montantSaisi, profilsAEnregistrer, resumeProfils } from '../../domain/groupes';
+import { REGLEMENTS, SALLES, aujourdhui, dateCourte, erreurGroupe, groupesEnConflit, libelleMontant, libelleReglement, montantSaisi, profilsAEnregistrer, resumeProfils } from '../../domain/groupes';
 import { allergieSaisie, clePlat, estAllergieLibre, estRemplacant, marquerNombresSaisis, niveauxAEnregistrer, personnesConcernees, propositionsPour, repartirNombres, resteAAdapter, restrictionsServies, effectif, estMenuEnfant, libelleNb, niveauxEnfant, profilsDe, statutsProposes, sansRemplace, servirA, mangeursDe, niveauxDuGroupe, niveauxDuMenu, platAffiche, totalNiveau } from '../../domain/menus';
 import { creerGroupe, enregistrerContact, modifierGroupe } from '../../db/groupes';
 import { useDonnees } from '../../etat/Donnees';
 import { Fenetre } from '../../ui/Fenetre';
 import { useNotifier } from '../../ui/Notifications';
-import { heureFr } from '../../domain/texte';
+import { heureFr, pluriel } from '../../domain/texte';
 import { Icone } from '../../ui/Icone';
 import { Puces } from '../../ui/Puces';
 import { Choix } from '../../ui/Choix';
 import { Selecteur } from '../../ui/Selecteur';
 import { useConfirmer } from '../../ui/Confirmation';
+import { useTelephone } from '../../ui/useTelephone';
 
 /** contact : coordonnées déjà enregistrées du référent (admin et salle) ; onContact : relire la base de contacts après un enregistrement. */
 export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { groupe: Groupe | null; contact?: ContactGroupe | undefined; onFermer: () => void; onContact: () => void }) {
@@ -102,6 +103,10 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
   };
 
   const liste = (valeurs: readonly string[], actuelle: string) => (actuelle && !valeurs.includes(actuelle) ? [actuelle, ...valeurs] : valeurs);
+  // Rubriques : toutes ouvertes sur ordinateur ; sur téléphone, seule la première, les autres résumées en une ligne.
+  const surTelephone = useTelephone();
+  const nbConcernes = personnes.reduce((t, p) => t + p.nb, 0);
+  const nomMenu = menus.find(m => m.id === menuId)?.nom ?? (niveaux.some(n => !n.enfant && n.plats.length) ? 'Sur mesure' : 'À choisir');
 
   return (
     <Fenetre titre={g ? `Modifier — ${g.nom}` : 'Nouveau groupe'} onFermer={onFermer}
@@ -110,49 +115,75 @@ export function GroupeFormulaire({ groupe: g, contact, onFermer, onContact }: { 
         {(!g || g.statut === 'brouillon') && <button type="button" className="btn btn-brouillon" disabled={occupe} onClick={() => void enregistrer(true)}>Enregistrer en brouillon</button>}
         <button type="button" className="btn btn-p" disabled={occupe} onClick={() => void enregistrer()}>Enregistrer</button>
       </>}>
-      <div className="fg2"><span className="fl">Type</span>
-        <Choix libelle="Type" options={TYPES} valeur={exterieur ? 'exterieur' : 'restaurant'} onChange={v => { setExterieur(v === 'exterieur'); }} /></div>
-      <div className="fg2"><label className="fl" htmlFor={id.nom}>Nom du groupe *</label>
-        <input className="fi2" id={id.nom} type="text" placeholder="ex: Séminaire Dupont" value={nom} onChange={e => { setNom(e.target.value); }} /></div>
-      <div className="fr">
-        <div className="fg2"><label className="fl" htmlFor={id.date}>Date *</label><input className="fi2" id={id.date} type="date" value={date} onChange={e => { setDate(e.target.value); }} /></div>
-        <div className="fg2"><label className="fl" htmlFor={id.heure}>{exterieur ? "Heure de l'événement" : "Heure d'arrivée des clients"}</label><input className="fi2" id={id.heure} type="time" value={heure} onChange={e => { setHeure(e.target.value); }} /></div>
-      </div>
-      <div className="fr">
-        <div className="pax-duo">
-          <div className="fg2"><label className="fl" htmlFor={id.pax}>Nombre de personnes *</label><input className="fi2" id={id.pax} type="number" min="1" step="1" value={pax} onChange={e => { setPax(e.target.value); }} /></div>
-          <div className="fg2"><label className="fl" htmlFor={id.enfants}>Dont enfants</label><input className="fi2" id={id.enfants} type="number" min="0" step="1" placeholder="0" value={enfants} onChange={e => { saisirEnfants(e.target.value); }} /></div>
+      <Rubrique titre="Le groupe" ouvertDabord resume={[nom.trim() || 'Sans nom', dateCourte(date), heure ? heureFr(heure) : 'sans heure', pax ? `${pax} pers.` : ''].filter(Boolean).join(' · ')} telephone={surTelephone}>
+        <div className="fg2"><span className="fl">Type</span>
+          <Choix libelle="Type" options={TYPES} valeur={exterieur ? 'exterieur' : 'restaurant'} onChange={v => { setExterieur(v === 'exterieur'); }} /></div>
+        <div className="fg2"><label className="fl" htmlFor={id.nom}>Nom du groupe *</label>
+          <input className="fi2" id={id.nom} type="text" placeholder="ex: Séminaire Dupont" value={nom} onChange={e => { setNom(e.target.value); }} /></div>
+        <div className="fr">
+          <div className="fg2"><label className="fl" htmlFor={id.date}>Date *</label><input className="fi2" id={id.date} type="date" value={date} onChange={e => { setDate(e.target.value); }} /></div>
+          <div className="fg2"><label className="fl" htmlFor={id.heure}>{exterieur ? "Heure de l'événement" : "Heure d'arrivée des clients"}</label><input className="fi2" id={id.heure} type="time" value={heure} onChange={e => { setHeure(e.target.value); }} /></div>
         </div>
-        {exterieur
-          ? <div className="fg2"><label className="fl" htmlFor={id.lieu}>Lieu</label><input className="fi2" id={id.lieu} type="text" autoComplete="off" placeholder="ex: 12 rue Mouffetard, Paris" value={lieu} onChange={e => { setLieu(e.target.value); }} /></div>
-          : <div className="fg2"><span className="fl">Salle</span>
-              <Choix libelle="Salle" options={liste(SALLES, salle).map(s => ({ valeur: s, libelle: s }))} valeur={salle} onChange={setSalle} /></div>}
-      </div>
-      <div className="fsect">Référent du groupe</div>
-      <div className="fg2"><label className="fl" htmlFor={id.referent}>Nom du référent</label>
-        <input className="fi2" id={id.referent} type="text" autoComplete="off" placeholder="ex: Claire Dupont" value={referent} onChange={e => { setReferent(e.target.value); }} /></div>
-      <div className="fr">
-        <div className="fg2"><label className="fl" htmlFor={id.email}>Email du référent</label>
-          <input className="fi2" id={id.email} type="email" autoComplete="off" placeholder="ex: claire.dupont@exemple.fr" value={email} onChange={e => { setEmail(e.target.value); }} /></div>
-        <div className="fg2"><label className="fl" htmlFor={id.tel}>Téléphone du référent</label>
-          <input className="fi2" id={id.tel} type="tel" autoComplete="off" placeholder="ex: 06 12 34 56 78" value={telephone} onChange={e => { setTelephone(e.target.value); }} /></div>
-      </div>
-      <p className="niv-aide" style={{ marginTop: '-0.25rem' }}>Email et téléphone ne sont visibles que par l'admin et la salle, et rejoignent la liste des contacts des groupes.</p>
-      <Profils profils={profils} avecEnfants={nbEnfants > 0} onChange={setProfils} />
-      <div className="fg2"><label className="fl" htmlFor={id.menu}>Menu choisi</label>
+        <div className="fr">
+          <div className="pax-duo">
+            <div className="fg2"><label className="fl" htmlFor={id.pax}>Nombre de personnes *</label><input className="fi2" id={id.pax} type="number" min="1" step="1" value={pax} onChange={e => { setPax(e.target.value); }} /></div>
+            <div className="fg2"><label className="fl" htmlFor={id.enfants}>Dont enfants</label><input className="fi2" id={id.enfants} type="number" min="0" step="1" placeholder="0" value={enfants} onChange={e => { saisirEnfants(e.target.value); }} /></div>
+          </div>
+          {exterieur
+            ? <div className="fg2"><label className="fl" htmlFor={id.lieu}>Lieu</label><input className="fi2" id={id.lieu} type="text" autoComplete="off" placeholder="ex: 12 rue Mouffetard, Paris" value={lieu} onChange={e => { setLieu(e.target.value); }} /></div>
+            : <div className="fg2"><span className="fl">Salle</span>
+                <Choix libelle="Salle" options={liste(SALLES, salle).map(s => ({ valeur: s, libelle: s }))} valeur={salle} onChange={setSalle} /></div>}
+        </div>
+      </Rubrique>
+      <Rubrique titre="Référent du groupe" resume={referent.trim() || 'À remplir'} telephone={surTelephone}>
+        <div className="fg2"><label className="fl" htmlFor={id.referent}>Nom du référent</label>
+          <input className="fi2" id={id.referent} type="text" autoComplete="off" placeholder="ex: Claire Dupont" value={referent} onChange={e => { setReferent(e.target.value); }} /></div>
+        <div className="fr">
+          <div className="fg2"><label className="fl" htmlFor={id.email}>Email du référent</label>
+            <input className="fi2" id={id.email} type="email" autoComplete="off" placeholder="ex: claire.dupont@exemple.fr" value={email} onChange={e => { setEmail(e.target.value); }} /></div>
+          <div className="fg2"><label className="fl" htmlFor={id.tel}>Téléphone du référent</label>
+            <input className="fi2" id={id.tel} type="tel" autoComplete="off" placeholder="ex: 06 12 34 56 78" value={telephone} onChange={e => { setTelephone(e.target.value); }} /></div>
+        </div>
+        <p className="niv-aide" style={{ marginTop: '-0.25rem' }}>Email et téléphone ne sont visibles que par l'admin et la salle, et rejoignent la liste des contacts des groupes.</p>
+      </Rubrique>
+      <Rubrique titre="Allergies et régimes" resume={nbConcernes ? pluriel(nbConcernes, 'personne concernée', 'personnes concernées') : 'Aucune déclarée'} telephone={surTelephone}>
+        <Profils profils={profils} avecEnfants={nbEnfants > 0} onChange={setProfils} />
+      </Rubrique>
+      <Rubrique titre={exterieur ? 'Menu et matériel' : 'Menu'} resume={nomMenu} telephone={surTelephone}>
+        <div className="fg2"><label className="fl" htmlFor={id.menu}>Menu choisi</label>
           <Selecteur id={id.menu} options={[{ valeur: '', libelle: 'Sur mesure' }, ...menus.filter(m => !estMenuEnfant(m.nom) || m.id === menuId).map(m => ({ valeur: m.id, libelle: m.nom }))]} valeur={menuId} onChange={v => void choisirMenu(v)} /></div>
-      <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} enfants={nbEnfants} personnes={personnes} exterieur={exterieur} onChange={setNiveaux} />
-      {exterieur && <div className="fg2"><label className="fl" htmlFor={id.materiel}>Matériel à prévoir</label>
-        <textarea className="fta" id={id.materiel} rows={6} placeholder={'Une ligne par objet, ex:\n2 plaques à induction\n40 assiettes'} value={materiel} onChange={e => { setMateriel(e.target.value); }} /></div>}
-      <div className="fg2"><label className="fl" htmlFor={id.boissons}>Boissons précommandées</label>
-        <textarea className="fta" id={id.boissons} placeholder="ex: 3 magnums de Chablis, 2 bouteilles de Saint-Joseph, eaux et cafés" value={boissons} onChange={e => { setBoissons(e.target.value); }} /></div>
-      <div className="fg2" style={{ marginTop: '1.25rem' }}><span className="fl">Règlement</span>
-        <Choix libelle="Règlement" options={REGLEMENTS} valeur={reglement} onChange={setReglement} /></div>
-      {reglement !== 'aucun' && <div className="fg2"><label className="fl" htmlFor={id.montant}>{libelleMontant(reglement)}</label>
-        <input className="fi2" id={id.montant} type="text" inputMode="decimal" autoComplete="off" placeholder="ex: 300" value={montant} onChange={e => { setMontant(e.target.value); }} /></div>}
-      <div className="fg2"><label className="fl" htmlFor={id.notes}>Notes</label>
-        <textarea className="fta" id={id.notes} placeholder="Précisions : nombre d'enfants, contraintes, heure de service…" value={notes} onChange={e => { setNotes(e.target.value); }} /></div>
+        <Niveaux niveaux={niveaux} affiches={repartis} pax={Number(pax) || 0} enfants={nbEnfants} personnes={personnes} exterieur={exterieur} onChange={setNiveaux} />
+        {exterieur && <div className="fg2"><label className="fl" htmlFor={id.materiel}>Matériel à prévoir</label>
+          <textarea className="fta" id={id.materiel} rows={6} placeholder={'Une ligne par objet, ex:\n2 plaques à induction\n40 assiettes'} value={materiel} onChange={e => { setMateriel(e.target.value); }} /></div>}
+      </Rubrique>
+      <Rubrique titre="Boissons et règlement" resume={[boissons.trim() ? 'Boissons notées' : 'Sans boissons', libelleReglement(reglement), notes.trim() ? 'Notes' : ''].filter(Boolean).join(' · ')} telephone={surTelephone}>
+        <div className="fg2"><label className="fl" htmlFor={id.boissons}>Boissons précommandées</label>
+          <textarea className="fta" id={id.boissons} placeholder="ex: 3 magnums de Chablis, 2 bouteilles de Saint-Joseph, eaux et cafés" value={boissons} onChange={e => { setBoissons(e.target.value); }} /></div>
+        <div className="fg2" style={{ marginTop: '1.25rem' }}><span className="fl">Règlement</span>
+          <Choix libelle="Règlement" options={REGLEMENTS} valeur={reglement} onChange={setReglement} /></div>
+        {reglement !== 'aucun' && <div className="fg2"><label className="fl" htmlFor={id.montant}>{libelleMontant(reglement)}</label>
+          <input className="fi2" id={id.montant} type="text" inputMode="decimal" autoComplete="off" placeholder="ex: 300" value={montant} onChange={e => { setMontant(e.target.value); }} /></div>}
+        <div className="fg2"><label className="fl" htmlFor={id.notes}>Notes</label>
+          <textarea className="fta" id={id.notes} placeholder="Précisions : nombre d'enfants, contraintes, heure de service…" value={notes} onChange={e => { setNotes(e.target.value); }} /></div>
+      </Rubrique>
     </Fenetre>
+  );
+}
+
+/** Rubrique repliable du formulaire : titre (bouton) et, repliée, le résumé de ce qu'elle contient. Repliée, son contenu reste en mémoire. */
+function Rubrique({ titre, resume, telephone, ouvertDabord = false, children }: { titre: string; resume: string; telephone: boolean; ouvertDabord?: boolean; children: ReactNode }) {
+  const [choix, setChoix] = useState<boolean | null>(null);
+  const ouvert = choix ?? (ouvertDabord || !telephone);
+  const idCorps = useId();
+  return (
+    <section className={`rub${ouvert ? ' rub-ouverte' : ''}`}>
+      <button type="button" className="rub-tete" aria-expanded={ouvert} aria-controls={idCorps} onClick={() => { setChoix(!ouvert); }}>
+        <span className="rub-titre">{titre}</span>
+        {!ouvert && <span className="rub-resume">{resume}</span>}
+        <Icone nom={ouvert ? 'chevron-up' : 'chevron-down'} />
+      </button>
+      <div className="rub-corps" id={idCorps} hidden={!ouvert}>{children}</div>
+    </section>
   );
 }
 
@@ -180,7 +211,6 @@ function Profils({ profils, avecEnfants, onChange }: { profils: ProfilSaisi[]; a
   };
   return (
     <>
-      <div className="fsect">Allergies et régimes</div>
       <p className="niv-aide">Une ligne par personne, ou par personnes qui ont exactement les mêmes allergies et régimes. Une allergie absente de la liste s'écrit à la main : elle est cherchée dans les ingrédients des plats.</p>
       {profils.length === 0 && <div className="ci-label" style={{ color: 'var(--gt)', marginBottom: '0.6rem' }}>Aucune allergie ni régime déclaré.</div>}
       {profils.map((p, i) => {

@@ -15,6 +15,8 @@ import { useNotifier } from '../../ui/Notifications';
 import { useConfirmer } from '../../ui/Confirmation';
 import { Etiquettes, Vide } from '../../ui/Puces';
 import { GroupeFormulaire } from './GroupeFormulaire';
+import { ACompleter } from '../../ui/ACompleter';
+import { groupesACompleter } from '../../domain/aCompleter';
 import { FicheFonction } from './FicheFonction';
 
 export function Groupes() {
@@ -49,6 +51,8 @@ export function Groupes() {
           {peutGererGroupes && <button type="button" className="btn btn-p" onClick={() => { setEdition({ groupe: null }); }}><Icone nom="plus" />Nouveau groupe</button>}
         </div>
       </div>
+      {peutGererGroupes && pret && <ACompleter lignes={groupesACompleter(groupes)} detail={l => dateCourte(l.detail)} onOuvrir={setOuvert}
+        aide="Groupes à venir auxquels il manque une information pour la fiche." />}
       <div className="log-filters" role="tablist">
         {([['avenir', 'À venir'], ['passes', 'Passés']] as const).map(([v, l]) => (
           <button key={v} type="button" role="tab" aria-selected={quand === v} className={`log-filter${quand === v ? ' active' : ''}`} onClick={() => { setQuand(v); }}>{l}</button>

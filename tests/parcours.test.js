@@ -1161,9 +1161,11 @@ scenario('Groupes repère A', {}, async (a) => {
 scenario('Journal', {}, async (a) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Journal');
-  check('mises à jour de l\'app et modifications', await a.attend('Onglet Partages') && await a.voit('VELOUTÉ CURRY') && await a.voit('CRÈME : 400 g → 500 g'));
-  await a.clic('Modifications');
-  check('filtre Modifications', await a.attendPlus('Onglet Partages') && await a.voit('VELOUTÉ CURRY'));
+  check('ouvert sur les modifications de l\'équipe, sans les nouveautés de l\'app', await a.attend('CRÈME : 400 g → 500 g') && await a.voit('VELOUTÉ CURRY') && !(await a.voit('Onglet Partages')));
+  await a.clic('Mises à jour app');
+  check('nouveautés de l\'app à part', await a.attend('Onglet Partages') && await a.attendPlus('CRÈME : 400 g → 500 g'));
+  await a.clic('Tout');
+  check('« Tout » réunit les deux', await a.attend('Onglet Partages') && await a.voit('CRÈME : 400 g → 500 g'));
 });
 
 scenario('Nouvelle version', {}, async (a, page, base) => {
@@ -1317,12 +1319,100 @@ scenario('Pertes & Perso — produits trouvés, cuisinier', {}, async (a, page, 
 
 scenario('Téléphone', { mobile: true }, async (a, page) => {
   check('connexion sur téléphone', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
+  const barre = () => page.evaluate(() => [...document.querySelectorAll('nav.tabs button')].filter(__t.visible).map(b => __t.norm(b.innerText)));
+  check('barre du bas admin : 5 onglets et « Plus »', JSON.stringify(await barre()) === JSON.stringify(['fiches', 'recettes', 'menus', 'groupes', 'pertes', 'plus']), JSON.stringify(await barre()));
   const debords = [];
   for (const nom of ['Fiches', 'Recettes', 'Menus', 'Groupes', 'Pertes', 'Ratio', 'Config', 'Journal']) {
+    if (['Ratio', 'Config', 'Journal'].includes(nom)) await a.clic('Plus');
     await a.onglet(nom);
     if (await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)) debords.push(nom);
   }
   check('aucun défilement horizontal sur les onglets', debords.length === 0, debords.join(', '));
+  check('onglet rangé ouvert : « Plus » en surbrillance', await page.evaluate(() => !!document.querySelector('.tb-plus.active')) && await a.voit('Journal'));
+  await a.clic('Plus');
+  check('« Plus » : Journal, Ratio, Config', await a.existe('Journal') && await a.existe('Ratio') && await a.existe('Config'));
+  await page.keyboard.press('Escape'); await sleep(200);
+  check('Échap referme « Plus »', !(await a.existe('Config')));
+});
+
+scenario('Téléphone — cuisine', { mobile: true }, async (a, page) => {
+  check('connexion cuisine sur téléphone', await a.connexion('Cuisine', 'Hugo PETIT'));
+  const barre = await page.evaluate(() => [...document.querySelectorAll('nav.tabs button')].filter(__t.visible).map(b => __t.norm(b.innerText)));
+  check('cuisine : pas de « Plus »', JSON.stringify(barre) === JSON.stringify(['fiches', 'recettes', 'menus', 'groupes', 'pertes']), JSON.stringify(barre));
+});
+
+scenario('Téléphone — repas perso et formulaire de groupe', { mobile: true }, async (a, page, base) => {
+  for (const n of [-2, -3]) base.db.perso_saisies.push({ date: jourLocal(n), produit_cle: 'riz_basmati', quantite: 1, saisi_par: 'Hugo', saisi_email: 'hugo.petit@lava-hub.local', modifie_le: new Date().toISOString() });
+  check('connexion admin', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
+  await a.onglet('Pertes');
+  check('produit utilisé 2 jours : en tête, dans « Fréquents »', await a.attend('Fréquents') && await a.enOrdre(['Fréquents', 'RIZ BASMATI', 'Épicerie']) && !!(await a.champ('Quantité RIZ BASMATI')));
+  check('catégories repliées sur téléphone, commentaire à portée', await a.voit('Fromages & crèmerie') && !(await a.champ('Quantité CRÈME')) && !!(await a.champ('Ton commentaire')));
+  await a.clic('Fromages & crèmerie');
+  check('une catégorie s\'ouvre d\'un geste', !!(await a.champ('Quantité CRÈME')));
+  await a.remplir('Quantité CRÈME', '0,5');
+  await a.attendEcriture('perso_saisies', 'POST');
+  await a.clic('Fromages & crèmerie');
+  check('repliée, la case remplie reste visible', (await a.champ('Quantité CRÈME'))?.valeur === '0,5' && await a.voit('1 sur 1'));
+  await a.remplir('Rechercher un produit…', 'penne');
+  check('la recherche montre tous les produits trouvés', !!(await a.champ('Quantité PENNE')) && !(await a.champ('Quantité RIZ BASMATI')));
+  // formulaire de groupe en rubriques
+  await a.onglet('Groupes');
+  await a.clic('Nouveau groupe');
+  check('rubrique « Le groupe » ouverte, les autres repliées', !!(await a.champ('Nom du groupe')) && !(await a.champ('Nom du référent')) && !(await a.champ('Boissons précommandées')));
+  check('rubriques repliées résumées', await a.enOrdre(['Référent du groupe', 'À remplir', 'Allergies et régimes', 'Aucune déclarée', 'Menu', 'À choisir', 'Boissons et règlement', 'Sans boissons']));
+  await a.clic('Référent du groupe');
+  await a.remplir('Nom du référent', 'Claire Martin');
+  await a.clic('Référent du groupe');
+  check('repliée, la rubrique garde ce qui a été tapé', await a.voit('Claire Martin') && !(await a.champ('Nom du référent')));
+  await a.remplir('Nom du groupe', 'Anniversaire Martin'); await a.remplir('Nombre de personnes', '8');
+  await a.clic('Enregistrer');
+  const e = await a.attendEcriture('groupes', 'POST');
+  check('groupe enregistré avec le référent d\'une rubrique repliée', !!e && e.corps.referent === 'Claire Martin');
+});
+
+scenario('À compléter', {}, async (a, page) => {
+  check('connexion admin', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
+  check('fiches techniques : encadré replié', await a.attend('À compléter · 1') && !(await a.voit('Manque : process')));
+  await a.clic('À compléter');
+  check('fiche d\'un plat actuel sans process, avec le plat qui l\'utilise', await a.voit('GANACHE CHOCOLAT') && await a.voit('Utilisée par TARTE AU CITRON') && await a.voit('Manque : process'));
+  await a.clic('GANACHE CHOCOLAT');
+  check('un clic ouvre la fiche', await a.attendClic('Retour') && await a.voit('CROUSTILLANT SARRASIN'));
+  await a.clic('Retour');
+  await a.onglet('Groupes');
+  check('groupes à venir : encadré', await a.attend('À compléter · 1'));
+  await a.clic('À compléter');
+  check('groupe sans menu signalé, pas le groupe passé', await a.voit('Manque : menu') && !(await a.voit('Mariage Garnier')));
+  const imp = await a.imprime('Séminaire Dupont');
+  check('jamais imprimé', !imp.texte.includes('à compléter'));
+  await a.clic('Retour');
+  await a.deconnexion();
+  await a.connexion('Cuisine', 'Hugo PETIT');
+  check('cuisine : pas d\'encadré sur les fiches', await a.attend('VELOUTÉ CURRY') && !(await a.voit('À compléter')));
+  await a.onglet('Groupes');
+  check('cuisine : pas d\'encadré sur les groupes', await a.attend('Séminaire Dupont') && !(await a.voit('À compléter')));
+});
+
+scenario('Retour du téléphone et rechargement', {}, async (a, page) => {
+  check('connexion admin', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
+  const retour = async () => { await page.evaluate(() => { history.back(); }); await sleep(500); };
+  await a.onglet('Groupes');
+  await a.clic('Séminaire Dupont');
+  check('fiche groupe ouverte', await a.attendClic('Retour'));
+  await retour();
+  check('« retour » ferme la fiche, l\'app reste ouverte', !(await a.existe('Retour')) && await a.voit('Nouveau groupe') && await a.existe('Menu du profil'));
+  await a.clic('Nouveau groupe');
+  check('formulaire ouvert', !!(await a.champ('Nom du groupe')));
+  await retour();
+  check('« retour » ferme le formulaire', !(await a.champ('Nom du groupe')) && await a.existe('Menu du profil'));
+  await a.clic('Séminaire Dupont'); await a.attendClic('Retour');
+  await a.clic('Retour');
+  await a.clic('Séminaire Dupont'); await a.attendClic('Retour');
+  await retour();
+  check('fiche fermée par le bouton puis rouverte : un seul « retour » suffit', !(await a.existe('Retour')) && await a.existe('Menu du profil'));
+  await page.reload({ waitUntil: 'networkidle2' });
+  if (await a.attendClic('Cuisine', 3000)) await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await a.attendClic('Menu du profil');
+  check('rechargement : même onglet', await a.attend('Nouveau groupe') && await page.evaluate(() => __t.norm(document.querySelector('.tb.active')?.innerText) === 'groupes'));
 });
 
 // ── Déroulé ──

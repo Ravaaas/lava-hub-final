@@ -19,6 +19,20 @@ import { chargerRatio } from '../db/ratio';
 import { nbHorsBudget } from '../domain/ratio';
 
 type Onglet = 'journal' | 'fiches' | 'recettes' | 'menus' | 'groupes' | 'pertes' | 'ratio' | 'config';
+const ONGLETS: readonly Onglet[] = ['journal', 'fiches', 'recettes', 'menus', 'groupes', 'pertes', 'ratio', 'config'];
+
+// Onglet ouvert gardé pour cette fenêtre et cette personne : un rechargement ramène au même onglet,
+// une autre personne qui se connecte arrive sur Fiche Technique.
+const CLE_ONGLET = 'lava_onglet';
+function ongletGarde(email: string): Onglet {
+  try {
+    const [qui, v] = (sessionStorage.getItem(CLE_ONGLET) ?? '').split('|');
+    return (qui === email && ONGLETS.find(o => o === v)) || 'fiches';
+  } catch { return 'fiches'; }
+}
+function garderOnglet(email: string, o: Onglet) {
+  try { sessionStorage.setItem(CLE_ONGLET, `${email}|${o}`); } catch { /* stockage indisponible */ }
+}
 
 function basculerTheme() {
   const sombre = document.documentElement.dataset.theme !== 'dark';
@@ -32,21 +46,29 @@ export function Coque() {
   const { deconnecter } = useSession();
   const { fiches, fichesRecette, groupes, menus, synchro } = useDonnees();
   const notifier = useNotifier();
-  const [onglet, setOnglet] = useState<Onglet>('fiches');
+  const [ongletVoulu, setOngletVoulu] = useState<Onglet>(() => ongletGarde(moi.email));
   const [menuOuvert, setMenuOuvert] = useState(false);
+  const [plusOuvert, setPlusOuvert] = useState(false);
   const [mdp, setMdp] = useState(false);
-  const horsBudget = useHorsBudget(admin, onglet, menus, fichesRecette);
+  const horsBudget = useHorsBudget(admin, ongletVoulu, menus, fichesRecette);
 
-  const onglets: { id: Onglet; icone: NomIcone; long: string; court: string; badge?: number; alerte?: string; admin?: true; cuisine?: true }[] = [
-    { id: 'journal', icone: 'clock', long: 'Journal', court: 'Journal', admin: true },
+  const tous: { id: Onglet; icone: NomIcone; long: string; court: string; badge?: number; alerte?: string; admin?: true; cuisine?: true; plus?: true }[] = [
+    { id: 'journal', icone: 'clock', long: 'Journal', court: 'Journal', admin: true, plus: true },
     { id: 'fiches', icone: 'file', long: 'Fiche Technique', court: 'Fiches', badge: fiches.length },
     { id: 'recettes', icone: 'book', long: 'Fiche Recette', court: 'Recettes', badge: fichesRecette.length },
     { id: 'menus', icone: 'utensils', long: 'Menus', court: 'Menus' },
     { id: 'groupes', icone: 'users', long: 'Groupes', court: 'Groupes', badge: groupesFiltres(groupes, 'avenir').length },
     { id: 'pertes', icone: 'clipboard', long: 'Pertes & Perso', court: 'Pertes', cuisine: true },
-    { id: 'ratio', icone: 'ratio', long: 'Ratio', court: 'Ratio', admin: true, ...(horsBudget ? { alerte: `${horsBudget} hors budget` } : {}) },
-    { id: 'config', icone: 'sliders', long: 'Config', court: 'Config', admin: true },
+    { id: 'ratio', icone: 'ratio', long: 'Ratio', court: 'Ratio', admin: true, plus: true, ...(horsBudget ? { alerte: `${horsBudget} hors budget` } : {}) },
+    { id: 'config', icone: 'sliders', long: 'Config', court: 'Config', admin: true, plus: true },
   ];
+  const onglets = tous.filter(o => (admin || !o.admin) && (!o.cuisine || admin || role === 'cuisine'));
+  // Onglet gardé mais plus permis (autre personne connectée) : Fiche Technique.
+  const onglet: Onglet = onglets.some(o => o.id === ongletVoulu) ? ongletVoulu : 'fiches';
+  const setOnglet = (o: Onglet) => { setOngletVoulu(o); garderOnglet(moi.email, o); };
+  // Sur téléphone et tablette, Journal, Ratio et Config sont rangés dans « Plus » (admin).
+  const dansPlus = onglets.filter(o => o.plus);
+  const alertePlus = dansPlus.find(o => o.alerte)?.alerte;
 
   const contenu: Record<Onglet, ReactNode> = {
     journal: <Journal />, fiches: <FichesTechniques />, recettes: <FichesRecette />, menus: <Menus />, groupes: <Groupes />, pertes: <PertesPerso />, ratio: <Ratio />, config: <Config />,
@@ -63,8 +85,8 @@ export function Coque() {
         </div>
       </header>
       <nav className="tabs">
-        {onglets.filter(o => (admin || !o.admin) && (!o.cuisine || admin || role === 'cuisine')).map(o => (
-          <button key={o.id} type="button" className={`tb${onglet === o.id ? ' active' : ''}`} aria-current={onglet === o.id ? 'page' : undefined}
+        {onglets.map(o => (
+          <button key={o.id} type="button" className={`tb${onglet === o.id ? ' active' : ''}${o.plus ? ' tb-range' : ''}`} aria-current={onglet === o.id ? 'page' : undefined}
             aria-label={o.alerte ? `${o.long} — ${o.alerte}` : undefined} title={o.alerte}
             onClick={e => { setOnglet(o.id); e.currentTarget.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' }); }}>
             <Icone nom={o.icone} taille={22} className="tb-ic" />
@@ -73,6 +95,17 @@ export function Coque() {
             {o.alerte && <span className="tb-alerte" aria-hidden="true">{o.alerte.split(' ')[0]}</span>}
           </button>
         ))}
+        {dansPlus.length > 0 && (
+          <MenuPlus actif={dansPlus.some(o => o.id === onglet)} alerte={alertePlus} ouvert={plusOuvert} setOuvert={setPlusOuvert}>
+            {dansPlus.map(o => (
+              <button key={o.id} type="button" role="menuitem" aria-current={onglet === o.id ? 'page' : undefined} className={onglet === o.id ? 'active' : undefined}
+                onClick={() => { setPlusOuvert(false); setOnglet(o.id); }}>
+                <Icone nom={o.icone} taille={20} />{o.long}
+                {o.alerte && <span className="menu-alerte">{o.alerte}</span>}
+              </button>
+            ))}
+          </MenuPlus>
+        )}
       </nav>
       <main><div className="tc active">{contenu[onglet]}</div></main>
       {mdp && <MotDePasse impose={false} onAnnuler={() => { setMdp(false); }} onFini={() => { setMdp(false); notifier('Mot de passe modifié', 'ok'); }} />}
@@ -93,6 +126,28 @@ function useHorsBudget(admin: boolean, onglet: Onglet, menus: Menu[], frs: Fiche
   }, [admin, surRatio]);
   if (!admin || !d) return 0;
   return nbHorsBudget(d.budgets, menus, frs, d.recettes, d.liens, d.prixCarte, d.regles);
+}
+
+/** Bouton « Plus » de la barre du bas (téléphone et tablette) : ouvre la liste des onglets rangés. */
+function MenuPlus({ actif, alerte, ouvert, setOuvert, children }: { actif: boolean; alerte: string | undefined; ouvert: boolean; setOuvert: (v: boolean) => void; children: ReactNode }) {
+  const zone = useRef<HTMLDivElement>(null);
+  useEchap(() => { setOuvert(false); }, ouvert);
+  useEffect(() => {
+    if (!ouvert) return;
+    const dehors = (e: MouseEvent) => { if (!zone.current?.contains(e.target as Node)) setOuvert(false); };
+    document.addEventListener('click', dehors);
+    return () => { document.removeEventListener('click', dehors); };
+  }, [ouvert, setOuvert]);
+  return (
+    <div ref={zone} className="tb-plus-zone">
+      <button type="button" className={`tb tb-plus${actif ? ' active' : ''}`} aria-haspopup="menu" aria-expanded={ouvert}
+        aria-label={alerte ? `Plus — ${alerte}` : 'Plus'} onClick={() => { setOuvert(!ouvert); }}>
+        <Icone nom="more" taille={22} className="tb-ic" /><span className="l-short">Plus</span>
+        {alerte && <span className="tb-alerte" aria-hidden="true">{alerte.split(' ')[0]}</span>}
+      </button>
+      <div className="menu menu-plus" role="menu" hidden={!ouvert}>{children}</div>
+    </div>
+  );
 }
 
 function MenuProfil({ prenom, ouvert, setOuvert, onMotDePasse, onQuitter }: { prenom: string; ouvert: boolean; setOuvert: (v: boolean) => void; onMotDePasse: () => void; onQuitter: () => void }) {

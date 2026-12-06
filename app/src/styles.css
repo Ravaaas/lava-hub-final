@@ -123,6 +123,9 @@ nav.tabs::-webkit-scrollbar{display:none}
 .tb:hover{color:var(--ink)}
 .tb.active{background:var(--seg-on);color:var(--ink);font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,.08),0 0 0 .5px rgba(0,0,0,.04)}
 .tb .tb-ic,.tb .l-short,.tbadge{display:none}
+.tb-plus-zone{display:none}
+.menu button.active{background:var(--accent-soft);color:var(--accent-text);font-weight:600}
+.menu-alerte{margin-left:auto;padding:2px 8px;border-radius:999px;background:var(--danger-solid);color:#fff;font-size:12px;font-weight:700}
 /* alerte visible partout : plats hors budget (onglet Ratio, admin) */
 .tb{position:relative}
 .tb-alerte{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--danger-solid);color:#fff;font-size:11px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums}
@@ -301,6 +304,15 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .fr{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 .fsect{margin:0;padding:22px 0 8px;font-size:16px;font-weight:700;letter-spacing:-.01em;color:var(--ink)}
 .m-body>.fsect:first-child{padding-top:0}
+/* Formulaire de groupe : rubriques repliables (toutes ouvertes sur ordinateur, seule la première sur téléphone) */
+.rub+.rub{margin-top:8px;border-top:.5px solid var(--line2)}
+.rub-tete{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:14px 0 8px;background:none;border:0;text-align:left;color:var(--ink);cursor:pointer}
+.rub:first-child>.rub-tete{padding-top:0}
+.rub-titre{flex:none;font-size:16px;font-weight:700;letter-spacing:-.01em}
+.rub-resume{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;color:var(--ink2);text-align:right}
+.rub-tete>.ic{flex:none;margin-left:auto;color:var(--ink2)}
+.rub-resume+.ic{margin-left:0}
+.rub-corps{padding-bottom:8px}
 
 /* lignes dynamiques (ingrédients, étapes) */
 .il,.sl{display:flex;flex-direction:column;gap:8px}
@@ -347,6 +359,19 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .oubli li>span{min-width:0}
 .oubli li>.btn{flex:none}
 .oubli-aide{font-size:14px}
+/* « À compléter » : encadré repliable en tête des fiches techniques (admin) et des groupes (admin, salle) */
+.acomp{margin:0 0 14px;background:var(--bg);border-radius:var(--r-lg);box-shadow:var(--sh1);overflow:hidden}
+.acomp-tete{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:0 16px;background:none;border:0;font-size:15px;font-weight:600;color:var(--ink);text-align:left;cursor:pointer}
+.acomp-tete>span{flex:1}
+.acomp-aide{padding:0 16px 8px;font-size:14px;color:var(--ink2)}
+.acomp ul{list-style:none;margin:0;padding:0}
+.acomp li+li{border-top:.5px solid var(--line2)}
+.acomp-ligne{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;width:100%;min-height:48px;padding:10px 16px;background:none;border:0;text-align:left;font-size:15px;color:var(--ink);cursor:pointer}
+@media(hover:hover){.acomp-ligne:hover{background:var(--bg2)}}
+.acomp-nom{display:flex;flex-direction:column;gap:2px;min-width:0;font-weight:600}
+.acomp-nom small{font-size:13px;font-weight:400;color:var(--ink2)}
+.acomp-manque{font-size:14px;color:var(--warn-tx)}
+@media print{.acomp{display:none}}
 
 /* ── feuilles document : elles imitent les PDF, donc elles gardent la charte rouge LAVA ── */
 .fdoc{position:relative;min-height:29.7cm;background:#fff;font-family:var(--font);border-radius:var(--r-lg);box-shadow:var(--sh2)}
@@ -493,6 +518,10 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
   .tb .l-short{display:inline}
   .tb-alerte{position:absolute;top:3px;left:calc(50% + 6px);min-width:16px;height:16px;font-size:10px;box-shadow:0 0 0 2px var(--glass)}
   .tb.active{background:var(--accent-soft);box-shadow:none;color:var(--accent-text)}
+  /* admin : Journal, Ratio et Config rangés dans « Plus » */
+  .tb.tb-range{display:none}
+  .tb-plus-zone{display:flex;flex:1;min-width:0;position:relative}
+  .menu-plus{top:auto;bottom:calc(100% + 14px);transform-origin:bottom right;min-width:220px}
   main{padding-bottom:130px}
   .toast{bottom:calc(96px + env(safe-area-inset-bottom,0px))}
 }
@@ -671,6 +700,11 @@ main{flex:1;width:100%;max-width:880px;margin:0 auto;padding:30px 24px 80px}
 .pp-statut.pp-err{background:var(--danger-soft);color:var(--danger-tx)}
 .pp-actions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
 .pp-ligne,.pp-perte{align-items:center}
+/* Repas perso : catégorie repliable (repliée d'office sur téléphone) */
+.cl .fsect.pp-cat{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;border:0;text-align:left;cursor:pointer;color:var(--ink2)}
+.cl .fsect.pp-cat:disabled{cursor:default;opacity:1}
+.pp-cat>span:first-child{flex:1;min-width:0}
+.pp-cat-n{font-weight:500;letter-spacing:0;text-transform:none;color:var(--gt)}
 .pp-nom{display:flex;flex-direction:column;gap:3px;min-width:0;flex:1}
 .pp-nom small,.pp-cmt small{font-size:13px;color:var(--ink2)}
 .pp-qte{display:flex;align-items:center;gap:8px;flex-shrink:0}

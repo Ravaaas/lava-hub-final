@@ -18,6 +18,13 @@ export interface Periode {
   pertes: Perte[];
 }
 
+/** Jours où chaque produit a été utilisé (quantité saisie) entre `du` et `au` : sert à mettre les produits fréquents en tête. */
+export async function chargerUsages(du: string, au: string): Promise<{ date: string; cle: string }[]> {
+  const r = await supabase.from('perso_saisies').select('date,produit_cle,quantite').gte('date', du).lte('date', au);
+  if (r.error) throw new Error(r.error.message);
+  return r.data.filter(x => Number(x.quantite) > 0).map(x => ({ date: texte(x.date), cle: texte(x.produit_cle) }));
+}
+
 /** Tout ce qui concerne les jours `du` → `au` (inclus), plus la liste complète des produits. */
 export async function chargerPeriode(du: string, au: string): Promise<Periode> {
   const [p, s, c, v, l] = await Promise.all([

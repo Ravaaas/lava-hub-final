@@ -9,7 +9,7 @@ type Filtre = 'tout' | 'app' | 'data';
 /** Journal : mises à jour de l'application et modifications des données, du plus récent au plus ancien, par jour. */
 export function Journal() {
   const [evenements, setEvenements] = useState<EvenementJournal[] | null>(null);
-  const [filtre, setFiltre] = useState<Filtre>('tout');
+  const [filtre, setFiltre] = useState<Filtre>('data');
   useEffect(() => { chargerJournal().then(setEvenements, () => { setEvenements([]); }); }, []);
 
   const lignes = evenements ? lignesJournal(filtre === 'data' ? [] : MISES_A_JOUR, filtre === 'app' ? [] : evenements) : [];
@@ -24,9 +24,9 @@ export function Journal() {
 
   return (
     <>
-      <div className="ph"><div><div className="ph-title">Journal</div><div className="ph-sub">Mises à jour de l'application et modifications de fiches, dans l'ordre</div></div></div>
+      <div className="ph"><div><div className="ph-title">Journal</div><div className="ph-sub">Modifications de l'équipe, du plus récent au plus ancien ; les nouveautés de l'app sont à part</div></div></div>
       <div className="log-filters" role="tablist">
-        {([['tout', 'Tout'], ['app', 'Mises à jour app'], ['data', 'Modifications']] as const).map(([v, l]) => (
+        {([['data', 'Modifications'], ['app', 'Mises à jour app'], ['tout', 'Tout']] as const).map(([v, l]) => (
           <button key={v} type="button" role="tab" aria-selected={filtre === v} className={`log-filter${filtre === v ? ' active' : ''}`} onClick={() => { setFiltre(v); }}>{l}</button>
         ))}
       </div>

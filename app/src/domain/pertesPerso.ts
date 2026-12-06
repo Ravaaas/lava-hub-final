@@ -37,6 +37,19 @@ export function parCategorie<T extends { categorie: string }>(produits: readonly
   return [...m];
 }
 
+/** Produits fréquents : utilisés au moins `minJours` jours parmi `usages` (jours passés), les plus utilisés d'abord, `max` au plus.
+ *  La liste ne dépend pas du jour en cours : une case ne bouge pas pendant qu'on tape. */
+export function produitsFrequents<T extends { cle: string }>(usages: readonly { date: string; cle: string }[], produits: readonly T[], max = 12, minJours = 2): T[] {
+  const jours = new Map<string, Set<string>>();
+  for (const u of usages) jours.set(u.cle, (jours.get(u.cle) ?? new Set()).add(u.date));
+  return produits
+    .map((p, i) => ({ p, i, n: jours.get(p.cle)?.size ?? 0 }))
+    .filter(x => x.n >= minJours)
+    .sort((a, b) => b.n - a.n || a.i - b.i)
+    .slice(0, max)
+    .map(x => x.p);
+}
+
 // ── Dates (format AAAA-MM-JJ, heure de Paris) ──
 const enDate = (d: string) => { const [a, m, j] = d.split('-').map(Number); return new Date(a ?? 0, (m ?? 1) - 1, j ?? 1, 12); };
 const versTexte = (x: Date) => x.toLocaleDateString('sv-SE');

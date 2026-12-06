@@ -5,6 +5,8 @@ import { contient, pluriel } from '../../domain/texte';
 import type { Fiche } from '../../domain/types';
 import { Icone } from '../../ui/Icone';
 import { Vide } from '../../ui/Puces';
+import { ACompleter } from '../../ui/ACompleter';
+import { fichesACompleter } from '../../domain/aCompleter';
 import { Selecteur, enOptions } from '../../ui/Selecteur';
 import { FicheDetail } from './FicheDetail';
 import { FicheFormulaire } from './FicheFormulaire';
@@ -15,7 +17,7 @@ export function fichesFiltrees(fiches: readonly Fiche[], q: string, categorie: s
 }
 
 export function FichesTechniques() {
-  const { fiches, reglages, pret } = useDonnees();
+  const { fiches, fichesRecette, reglages, pret } = useDonnees();
   const { admin } = useMoi();
   const [q, setQ] = useState('');
   const [categorie, setCategorie] = useState('');
@@ -35,6 +37,8 @@ export function FichesTechniques() {
           {admin && <button type="button" className="btn btn-p" onClick={() => { setEdition({ fiche: null }); }}><Icone nom="plus" />Nouvelle fiche</button>}
         </div>
       </div>
+      {admin && pret && <ACompleter lignes={fichesACompleter(fiches, fichesRecette)} detail={l => `Utilisée par ${l.detail}`} onOuvrir={setOuverte}
+        aide="Fiches techniques des plats actuels (carte, partages, lunch, enfant) qui ne sont pas complètes. Une fiche sans aucun allergène reste listée : vérifie-la." />}
       <div className="sb">
         <div className="si-wrap">
           <Icone nom="search" />

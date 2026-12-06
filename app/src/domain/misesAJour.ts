@@ -2,6 +2,36 @@
 // Chaque ajout visible par l'équipe reçoit une entrée ici.
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
+    date: "2026-12-06",
+    titre: "Formulaire de groupe en rubriques",
+    desc: "Le formulaire d'un groupe est rangé en cinq rubriques : le groupe, le référent, les allergies et régimes, le menu, puis boissons et règlement (avec les notes). Sur téléphone, seule la première est ouverte ; les autres tiennent sur une ligne avec leur résumé et s'ouvrent d'un geste. Sur ordinateur, tout reste ouvert.",
+  },
+  {
+    date: "2026-12-06",
+    titre: "Liste « À compléter »",
+    desc: "En tête des Fiches techniques (admin), la liste des fiches utilisées par un plat actuel (carte, partages, lunch, enfant) sans ingrédients, sans allergène coché ou sans process. En tête des Groupes (admin et salle), les groupes à venir sans heure, sans menu, sans lieu, sans montant reçu ou sans référent. Un clic ouvre la fiche ou le groupe.",
+  },
+  {
+    date: "2026-12-06",
+    titre: "Repas perso plus rapide sur téléphone",
+    desc: "Les produits utilisés au moins deux jours sur les quatre dernières semaines sont proposés en tête, dans « Fréquents ». Sur téléphone, les catégories sont repliées : on y voit les cases déjà remplies et le nombre de produits, et le commentaire est tout de suite accessible. La recherche ouvre tout.",
+  },
+  {
+    date: "2026-12-06",
+    titre: "Geste « retour » et onglet gardé",
+    desc: "Le geste « retour » du téléphone (ou le bouton Précédent du navigateur) ferme la fiche ou la fenêtre ouverte au lieu de quitter l'application. Après un rechargement, l'application rouvre l'onglet où l'on était.",
+  },
+  {
+    date: "2026-12-06",
+    titre: "Barre du bas allégée pour les admins",
+    desc: "Sur téléphone et tablette, Journal, Ratio et Config sont rangés dans « Plus », au bout de la barre du bas : les autres onglets ont plus de place. La pastille rouge du Ratio s'affiche sur « Plus ».",
+  },
+  {
+    date: "2026-12-06",
+    titre: "Journal ouvert sur les modifications",
+    desc: "Le Journal s'ouvre sur les modifications de l'équipe. Les nouveautés de l'application sont à part, dans « Mises à jour app ».",
+  },
+  {
     date: "2026-12-03",
     titre: "Allergènes peut-être oubliés, recherche sans accents, impression confirmée",
     desc: "Pour les admins, une fiche technique ou une fiche recette signale en ambre un allergène évoqué par un ingrédient ou un élément écrit à la main mais pas coché ; dans le formulaire d'une fiche technique, « Cocher » l'ajoute. C'est une aide d'après les noms, à vérifier (les sulfites ne sont pas cherchés). Les recherches ne tiennent plus compte des accents (« gelee » trouve « GELÉE », « oeuf » trouve « ŒUF »). Après l'impression de la fiche allergènes, l'application demande si la feuille est bien sortie avant de retirer « À réimprimer ».",

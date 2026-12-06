@@ -8,10 +8,11 @@ import { alertesGroupe, alertesMenu, mangeursDe, restrictionsServies, libelleSer
 import { deplacer, zoneCadree, dejaCadree, CADRAGE_CENTRE } from './photo';
 import { contactsUniques, csvContacts, erreurGroupe, profilsAEnregistrer, profilsDepuisAnciens, resumeProfils, euros, groupesEnConflit, groupesFiltres, libelleMontant, libelleReglement, lireMontant, lireReglement, montantSaisi } from './groupes';
 import { normNom } from './texte';
-import { categorieProposee, cleProduit, erreurPerte, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
+import { categorieProposee, cleProduit, erreurPerte, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, produitsFrequents, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
 import { scriptPrincipal } from './version';
 import { comparer, grammageYk, libelleVersion, nbEcarts, normaliser, platsYokitup, portionDeVersion, proposerLiens, reprendreGrammages, ressemblance, trierRelies, compteRelies, versionDeReference, type RecetteYk } from './yokitup';
-import type { Fiche, FicheRecette, Groupe, Membre, Menu, Niveau, Profil, ProfilConnexion } from './types';
+import type { Fiche, FicheRecette, Groupe, Membre, Menu, Niveau, Profil, ProfilConnexion, StatutFR } from './types';
+import { fichesACompleter, groupesACompleter } from './aCompleter';
 
 const fiche = (id: string, nom: string, allergenes: string[] = [], extra: Partial<Fiche> = {}): Fiche =>
   ({ id, nom, categorie: '', quantite_nette: '', conditionnement: [], allergenes, ingredients: [], process: [], ...extra });
@@ -435,6 +436,36 @@ describe('pertes & perso', () => {
     expect(peutSupprimerPerte(p, 'ines@lava-hub.local', false)).toBe(true);
     expect(peutSupprimerPerte(p, 'hugo@lava-hub.local', false)).toBe(false);
     expect(peutSupprimerPerte(p, 'hugo@lava-hub.local', true)).toBe(true);
+  });
+});
+
+describe('à compléter', () => {
+  const ficheC = (id: string, autre: Partial<Fiche> = {}): Fiche => ({ id, nom: id.toUpperCase(), categorie: '', quantite_nette: '', conditionnement: [], allergenes: ['Œuf'], ingredients: [{ nom: 'x', quantite: '1', unite: 'g' }], process: ['cuire'], ...autre });
+  const frC = (nom: string, statut: StatutFR, ids: string[]): FicheRecette => ({ id: nom, nom, statut, allergenes: [], elements: ids.map(id => ({ type: 'fiche' as const, id, grammage: '' })) });
+  it('fiches des plats actuels seulement, sous-fiches comprises, avec ce qui manque', () => {
+    const fiches = [ficheC('a', { allergenes: [] }), ficheC('b', { process: [], ingredients: [{ nom: 'y', quantite: '', unite: '', ficheId: 'c' }] }), ficheC('c', { allergenes: [] }), ficheC('d', { allergenes: [] }), ficheC('e')];
+    const r = fichesACompleter(fiches, [frC('PLAT 1', 'carte', ['a', 'b', 'e']), frC('PLAT 2', 'lunch', ['a']), frC('VIEUX', 'archive', ['d'])]);
+    expect(r.map(x => [x.nom, x.manques.join('/'), x.detail])).toEqual([
+      ['A', 'aucun allergène coché', 'PLAT 1 et 1 autre'], ['B', 'process', 'PLAT 1'], ['C', 'aucun allergène coché', 'PLAT 1'],
+    ]);
+  });
+  it('groupes à venir : heure, menu, lieu, montant, référent', () => {
+    const base = { id: 'g', statut: 'confirme', nom: 'G', date: '2026-12-10', heure: '19:00', pax: 10, enfants: 0, exterieur: false, lieu: '', materiel: '', salle: 'Salle', menu_id: 'm', menu_nom: 'Menu', niveaux: [], profils: [], allergenes: [], regimes: [], effectifs: {}, notes: '', boissons: '', reglement: 'aucun', montant: null, referent: 'Claire' } satisfies Groupe;
+    const r = groupesACompleter([base, { ...base, id: 'h', heure: '', menu_id: null, menu_nom: null, reglement: 'acompte', referent: '', exterieur: true }, { ...base, id: 'passe', date: '2026-12-01', heure: '' }], '2026-12-05');
+    expect(r.map(x => [x.id, x.manques])).toEqual([['h', ['heure', 'menu', 'lieu', 'montant de l\'acompte', 'référent']]]);
+  });
+});
+
+describe('pertes & perso : produits fréquents', () => {
+  const produits = [{ cle: 'riz' }, { cle: 'penne' }, { cle: 'creme' }, { cle: 'oeuf' }];
+  const u = (cle: string, ...jours: number[]) => jours.map(j => ({ cle, date: `2026-11-${String(j).padStart(2, '0')}` }));
+  it('au moins 2 jours, les plus utilisés d\'abord, ordre de la liste en cas d\'égalité', () => {
+    const usages = [...u('creme', 1, 2), ...u('riz', 1, 2, 3), ...u('penne', 4), ...u('oeuf', 3, 5)];
+    expect(produitsFrequents(usages, produits).map(p => p.cle)).toEqual(['riz', 'creme', 'oeuf']);
+  });
+  it('un même jour ne compte qu\'une fois ; limite du nombre', () => {
+    expect(produitsFrequents([...u('penne', 1, 1, 1)], produits)).toEqual([]);
+    expect(produitsFrequents([...u('riz', 1, 2), ...u('penne', 1, 2)], produits, 1).map(p => p.cle)).toEqual(['riz']);
   });
 });
 

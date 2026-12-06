@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { decaler, lireQuantite, lundi, parCategorie, quantiteFr } from '../../domain/pertesPerso';
+import { decaler, lireQuantite, lundi, parCategorie, produitsFrequents, quantiteFr, type ProduitPerso } from '../../domain/pertesPerso';
 import { contient, pluriel } from '../../domain/texte';
-import { chargerPeriode, enregistrerCommentaire, enregistrerQuantites, envoyerRecap, recapDejaEnvoye, rouvrirJournee, validerJournee } from '../../db/pertesPerso';
+import { chargerPeriode, chargerUsages, enregistrerCommentaire, enregistrerQuantites, envoyerRecap, recapDejaEnvoye, rouvrirJournee, validerJournee } from '../../db/pertesPerso';
 import { useDonnees } from '../../etat/Donnees';
 import { useMoi } from '../../etat/Session';
 import { useConfirmer } from '../../ui/Confirmation';
@@ -10,6 +10,10 @@ import { useNotifier } from '../../ui/Notifications';
 import { BarreJour, usePeriode } from './PertesPerso';
 import { JOURS_RATTRAPAGE, ProduitsTrouves } from './ProduitsTrouves';
 import { aujourdhui } from '../../domain/groupes';
+import { useTelephone } from '../../ui/useTelephone';
+
+/** Jours regardés pour trouver les produits fréquents. */
+const JOURS_FREQUENTS = 28;
 
 const sans = <T,>(o: Record<string, T>, cles: readonly string[]): Record<string, T> => Object.fromEntries(Object.entries(o).filter(([k]) => !cles.includes(k)));
 
@@ -28,6 +32,9 @@ export function RepasPerso({ jour, setJour }: { jour: string; setJour: (d: strin
   const [q, setQ] = useState('');
   const [correction, setCorrection] = useState(false);
   const [cmt, setCmt] = useState<string | null>(null);
+  const [usages, setUsages] = useState<{ date: string; cle: string }[]>([]);
+  const [ouvertes, setOuvertes] = useState<Record<string, boolean>>({});
+  const telephone = useTelephone();
   const enAttente = useRef<Record<string, number | null>>({});
   const minuterie = useRef<number | undefined>(undefined);
   // L'admin reçoit aussi les produits écrits dans les commentaires des 2 dernières semaines, pour créer les cases qui manquent.
@@ -59,6 +66,12 @@ export function RepasPerso({ jour, setJour }: { jour: string; setJour: (d: strin
 
   // Changement de jour ou départ de l'onglet : ce qui a été tapé part tout de suite.
   useEffect(() => () => { void envoyer(); }, [envoyer]);
+  // Produits fréquents : lus dans les 4 semaines avant le jour choisi (jamais le jour même, pour qu'aucune case ne bouge pendant la saisie).
+  useEffect(() => {
+    let actif = true;
+    chargerUsages(decaler(jour, -JOURS_FREQUENTS), decaler(jour, -1)).then(u => { if (actif) setUsages(u); }, () => { if (actif) setUsages([]); });
+    return () => { actif = false; };
+  }, [jour]);
   // eslint-disable-next-line react-hooks/set-state-in-effect -- nouvelle journée : on repart d'un écran propre
   useEffect(() => { setTapes({}); setEtats({}); setCorrection(false); setCmt(null); }, [jour]);
 
@@ -114,6 +127,29 @@ export function RepasPerso({ jour, setJour }: { jour: string; setJour: (d: strin
   };
 
   const visibles = actifs.filter(p => !q || contient(p.nom, q));
+  // Sans recherche : produits fréquents en tête, puis les catégories (repliées sur téléphone ; on y voit toujours les cases remplies).
+  const frequents = q ? [] : produitsFrequents(usages, actifs);
+  const reste = visibles.filter(p => !frequents.includes(p));
+  const rempli = (p: ProduitPerso) => !!(tapes[p.cle] ?? (saisies.get(p.cle) ? 'x' : ''));
+
+  const ligne = (p: ProduitPerso) => {
+    const s = saisies.get(p.cle);
+    const valeur = tapes[p.cle] ?? (s ? quantiteFr(s.quantite) : '');
+    const etat = etats[p.cle];
+    return (
+      <div key={p.cle} className="ci pp-ligne">
+        <div className="pp-nom"><span className="ci-label">{p.nom}</span>
+          {s && !validation && <small>saisi par {s.par}</small>}</div>
+        <div className="pp-qte">
+          <input className={`fi2${etat === 'err' ? ' pp-faux' : ''}`} inputMode="decimal" autoComplete="off" placeholder="0" aria-label={`Quantité ${p.nom}`}
+            value={valeur} disabled={verrouille} onChange={e => { taper(p.cle, e.target.value); }} onBlur={() => void envoyer()}
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
+          <span className="pp-unite">{p.unite}</span>
+          <span className="pp-etat" aria-hidden="true">{etat === 'ok' && <Icone nom="check" />}{etat === 'err' && <Icone nom="alert" />}</span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <>
@@ -138,29 +174,26 @@ export function RepasPerso({ jour, setJour }: { jour: string; setJour: (d: strin
       {!d && !erreur && <div className="ph-sub" style={{ padding: '8px 0' }}>Chargement…</div>}
       {d && !actifs.length && <div className="ci-label" style={{ color: 'var(--ink2)' }}>Aucun produit dans la liste{admin ? ' : ajoute-les dans « Produits ».' : '.'}</div>}
       {d && actifs.length > 0 && !visibles.length && <div className="ci-label" style={{ color: 'var(--ink2)' }}>Aucun produit ne correspond à ta recherche.</div>}
-      {parCategorie(visibles).map(([cat, liste]) => (
-        <div key={cat} className="cl">
-          <div className="fsect">{cat}</div>
-          {liste.map(p => {
-            const s = saisies.get(p.cle);
-            const valeur = tapes[p.cle] ?? (s ? quantiteFr(s.quantite) : '');
-            const etat = etats[p.cle];
-            return (
-              <div key={p.cle} className="ci pp-ligne">
-                <div className="pp-nom"><span className="ci-label">{p.nom}</span>
-                  {s && !validation && <small>saisi par {s.par}</small>}</div>
-                <div className="pp-qte">
-                  <input className={`fi2${etat === 'err' ? ' pp-faux' : ''}`} inputMode="decimal" autoComplete="off" placeholder="0" aria-label={`Quantité ${p.nom}`}
-                    value={valeur} disabled={verrouille} onChange={e => { taper(p.cle, e.target.value); }} onBlur={() => void envoyer()}
-                    onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); } }} />
-                  <span className="pp-unite">{p.unite}</span>
-                  <span className="pp-etat" aria-hidden="true">{etat === 'ok' && <Icone nom="check" />}{etat === 'err' && <Icone nom="alert" />}</span>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ))}
+      {d && frequents.length > 0 && <div className="cl">
+        <div className="fsect">Fréquents</div>
+        {frequents.map(ligne)}
+      </div>}
+      {d && parCategorie(reste).map(([cat, liste]) => {
+        const ouverte = q ? true : (ouvertes[cat] ?? !telephone);
+        const remplis = liste.filter(rempli);
+        const montres = ouverte ? liste : remplis;
+        return (
+          <div key={cat} className="cl">
+            <button type="button" className="fsect pp-cat" aria-expanded={ouverte} disabled={!!q}
+              onClick={() => { setOuvertes(o => ({ ...o, [cat]: !ouverte })); }}>
+              <span>{cat}</span>
+              <span className="pp-cat-n" title="cases remplies sur le nombre de cases">{remplis.length} sur {liste.length}</span>
+              {!q && <Icone nom={ouverte ? 'chevron-up' : 'chevron-down'} />}
+            </button>
+            {montres.map(ligne)}
+          </div>
+        );
+      })}
       {d && <div className="cl">
         <div className="fsect">Commentaires</div>
         {autres.map(c => <div key={c.email} className="ci pp-cmt"><div><small>{c.nom}{c.heure ? ' · ' + c.heure : ''}</small><div>{c.texte}</div></div></div>)}
