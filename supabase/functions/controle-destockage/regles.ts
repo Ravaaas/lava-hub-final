@@ -188,10 +188,15 @@ const section = (titre: string, html: string): string =>
   `<div style="margin-top:16px"><div style="font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:${RED}">${esc(titre)}</div>${html}</div>`;
 const lien = (url: string | null): string => (url ? ` <a href="${esc(url)}" style="color:${RED}">Ouvrir dans Yokitup</a>` : '');
 
+/** Jour sans vente reçue par Yokitup (fermeture, ou import pas arrivé) : seules les nouvelles touches peuvent être signalées. */
+export const venteVide = (date: string): VenteJour => ({ date, encaisseTtc: 0, encaisseHt: 0, enCours: false, lignes: [] });
+const estVide = (v: VenteJour): boolean => v.encaisseTtc === 0 && !v.lignes.length;
+
 export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgences: readonly Urgence[], essai: boolean): string {
   const { ecartTtc } = ecartDuJour(v);
-  const tete = `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}${medianeEcart !== null ? ` (normale : ${montant(medianeEcart)})` : ''}`;
-  let corps = `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC. ${IGNOREES}</div>`;
+  const tete = estVide(v) ? `Aucune vente reçue par Yokitup le ${jourFr(v.date)}`
+    : `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}${medianeEcart !== null ? ` (normale : ${montant(medianeEcart)})` : ''}`;
+  let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC. ${IGNOREES}</div>`;
   for (const u of urgences.filter(x => x.genre !== 'ecart')) {
     corps += `<div style="margin-top:14px;font-size:15px"><b>${esc(u.titre)}</b>${u.montant !== null ? ` — ${montant(u.montant)}` : ''}</div>`
       + `<div style="font-size:13px;color:${MUTE}">${esc(u.detail)}${lien(u.lienYokitup)}</div>`;

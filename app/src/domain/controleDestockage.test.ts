@@ -191,3 +191,14 @@ describe('emails', () => {
     expect(t).toContain('ST JACK/CHOU FLEUR/ KUMQUAT (LUNCH)');
   });
 });
+
+describe('email du matin sans vente', () => {
+  it('jour sans vente reçue : le dit en tête, et liste quand même les nouvelles touches', () => {
+    const vide = r.venteVide('2026-12-06');
+    const u = r.urgencesDuMatin(vide, [touche('n', 'item', false, 'V. Cornas Barret 2027')], null);
+    expect(u.map(x => x.genre)).toEqual(['touche']);
+    const t = texteSeul(r.emailMatinHtml(vide, null, u, false));
+    expect(t).toContain('Aucune vente reçue par Yokitup le 6 décembre');
+    expect(t).toContain('V. Cornas Barret 2027');
+  });
+});
