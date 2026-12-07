@@ -165,3 +165,53 @@ export function listeHebdo(jours: readonly { date: string; vente: VenteJour | nu
     urgencesOuvertes: [...urgencesOuvertes],
   };
 }
+
+// ── Emails ──
+// Sujet court et SANS ACCENTS : un sujet accentué est mal découpé par l'envoi SMTP et casse l'email (voir docs/FONCTIONS.md).
+export const sujetMatin = (n: number, date: string): string => `LAVA - Destockage : ${n} urgence${n > 1 ? 's' : ''} (${date.slice(8, 10)}/${date.slice(5, 7)})`;
+export const sujetHebdo = (semaine: number): string => `LAVA - Destockage semaine ${semaine}`;
+
+// Couleurs et police des emails du Hub (les mêmes que allergenes-menus)
+const RED = '#B5433C', INK = '#221818', MUTE = '#6B5C5C';
+const FONT = "font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;";
+const esc = (t: unknown): string => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const IGNOREES = 'Ce montant inclut les ventes des touches marquées ignorées dans Yokitup (Yokitup ne les distingue pas).';
+
+function cadre(sur: string, titre: string, corps: string, essai: boolean): string {
+  return `<div style="${FONT}background:#f5f5f7;padding:16px 6px"><div style="max-width:760px;margin:0 auto;background:#fff;border-radius:16px;padding:24px 22px;color:${INK}">`
+    + `<div style="font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:${RED}">${essai ? 'ESSAI · ' : ''}${esc(sur)}</div>`
+    + `<div style="font-size:22px;font-weight:700;margin-top:4px">${esc(titre)}</div>`
+    + `<div style="height:2px;background:${RED};margin:14px 0 4px"></div>${corps}`
+    + `<div style="margin-top:18px;font-size:12px;color:${MUTE}">LAVA Hub Cuisine · contrôle du déstockage, chaque matin d'après Yokitup${essai ? ' · envoi d\'essai, rien n\'est retenu' : ''}</div></div></div>`;
+}
+const section = (titre: string, html: string): string =>
+  `<div style="margin-top:16px"><div style="font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:${RED}">${esc(titre)}</div>${html}</div>`;
+const lien = (url: string | null): string => (url ? ` <a href="${esc(url)}" style="color:${RED}">Ouvrir dans Yokitup</a>` : '');
+
+export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgences: readonly Urgence[], essai: boolean): string {
+  const { ecartTtc } = ecartDuJour(v);
+  const tete = `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}${medianeEcart !== null ? ` (normale : ${montant(medianeEcart)})` : ''}`;
+  let corps = `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC. ${IGNOREES}</div>`;
+  for (const u of urgences.filter(x => x.genre !== 'ecart')) {
+    corps += `<div style="margin-top:14px;font-size:15px"><b>${esc(u.titre)}</b>${u.montant !== null ? ` — ${montant(u.montant)}` : ''}</div>`
+      + `<div style="font-size:13px;color:${MUTE}">${esc(u.detail)}${lien(u.lienYokitup)}</div>`;
+  }
+  return cadre('Contrôle du déstockage', tete, corps, essai);
+}
+
+const tableau = (lignes: readonly LigneVente[]): string =>
+  `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5">${lignes.map(l =>
+    `<li>${esc(l.produit || l.produitId)} : ${l.quantite} vendu(s), ${montant(l.ht)} HT, coût ${montant(l.cout)}${lien(PRODUIT_URL + l.produitId)}</li>`).join('')}</ul>`;
+
+export function emailHebdoHtml(h: Hebdo, essai: boolean): string {
+  const tete = `${montant(h.ecartTotal)} vendus sans déstockage du ${jourFr(h.du)} au ${jourFr(h.au)}`;
+  let corps = `<div style="font-size:14px;color:${MUTE};margin-top:8px">${h.partCa !== null ? `Soit ${(h.partCa * 100).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} % de l'encaissé. ` : ''}${IGNOREES}</div>`;
+  corps += section('Jour par jour', `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5">${h.jours.map(j =>
+    `<li>${esc(jourFr(j.date))} : ${j.ecartTtc === null || j.encaisseTtc === null ? 'aucune vente reçue par Yokitup' : `${montant(j.ecartTtc)} sur ${montant(j.encaisseTtc)} encaissés`}</li>`).join('')}</ul>`);
+  if (h.urgencesOuvertes.length) corps += section('Urgences toujours ouvertes', `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5">${h.urgencesOuvertes.map(u => `<li>${esc(u.titre)}${lien(u.lienYokitup)}</li>`).join('')}</ul>`);
+  if (h.touchesSansLien.length || h.autresTouches) corps += section('Touches sans lien', `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5">${h.touchesSansLien.map(t => `<li>${esc(t.nom)}</li>`).join('')}</ul>`
+    + (h.autresTouches ? `<div style="font-size:13px;color:${MUTE};margin-top:4px">et ${h.autresTouches} autres touches sans lien (plus anciennes, ou marquées ignorées).</div>` : ''));
+  if (h.coutNul.length) corps += section('Sortis du stock à coût 0 €', tableau(h.coutNul));
+  if (h.menuCoutSuperieur.length) corps += section('Plats de menu : coût supérieur à leur part du prix', tableau(h.menuCoutSuperieur));
+  return cadre(`Contrôle du déstockage · semaine ${h.semaine}`, tete, corps, essai);
+}

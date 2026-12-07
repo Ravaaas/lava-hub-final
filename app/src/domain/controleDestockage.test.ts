@@ -152,3 +152,42 @@ describe('liste du lundi', () => {
     expect(h.menuCoutSuperieur.map(l => l.produitId)).toEqual([STJACK]);
   });
 });
+
+const espaces = (t: string) => t.replace(/[\u00a0\u202f]/gu, ' ');
+const texteSeul = (html: string) => espaces(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' '));
+
+describe('emails', () => {
+  it('sujets courts, sans accents', () => {
+    expect(r.sujetMatin(2, '2026-12-05')).toBe('LAVA - Destockage : 2 urgences (05/12)');
+    expect(r.sujetMatin(1, '2026-12-05')).toBe('LAVA - Destockage : 1 urgence (05/12)');
+    expect(r.sujetHebdo(49)).toBe('LAVA - Destockage semaine 49');
+    for (const s of [r.sujetMatin(3, '2026-01-09'), r.sujetHebdo(1)]) expect(s).toMatch(/^[\x20-\x7E]+$/);
+  });
+  it('email du matin : le montant de la veille et la normale en tête, puis une section par urgence', () => {
+    const v = vente(), u = r.urgencesDuMatin(v, [touche('n', 'item', false, 'Salé 2 - Boeuf Mariage')], 140.09);
+    const html = r.emailMatinHtml(v, 140.09, u, false), t = texteSeul(html);
+    expect(t).toContain('354,00 € vendus sans déstockage le 5 décembre (normale : 140,09 €)');
+    expect(t).toContain('touches marquées ignorées');
+    expect(t.indexOf('354,00 €')).toBeLessThan(t.indexOf('Nouvelle touche à relier dans Yokitup : Salé 2 - Boeuf Mariage'));
+    expect(t).toContain('Coût supérieur au prix : Liqueur Abricot - Roulot');
+    expect(html).toContain('href="https://stock.yokitup.com/products/' + ROULOT + '"');
+    expect(html).not.toMatch(/ESSAI/);
+    expect(r.emailMatinHtml(v, null, u, true)).toMatch(/ESSAI/);
+  });
+  it('échappe les noms', () => {
+    const html = r.emailMatinHtml(vente(), null, r.urgencesDuMatin(vente(), [touche('x', 'item', false, '<b>Vin</b>')], null), false);
+    expect(html).toContain('&lt;b&gt;Vin&lt;/b&gt;');
+    expect(html).not.toContain('<b>Vin</b>');
+  });
+  it('liste du lundi : total, jours sans vente, touches, coûts', () => {
+    const h = r.listeHebdo([{ date: '2026-11-30', vente: jour('2026-11-30', 1000, 900) }, { date: '2026-12-01', vente: null }, { date: '2026-12-05', vente: vente() }],
+      [touche('n', 'item', false, 'Fromage - Mariage')], 3, []);
+    const t = texteSeul(r.emailHebdoHtml(h, false));
+    expect(t).toContain('454,00 € vendus sans déstockage');
+    expect(t).toContain('aucune vente reçue');
+    expect(t).toContain('Fromage - Mariage');
+    expect(t).toContain('3 autres touches sans lien');
+    expect(t).toContain('1895 KAFA FOREST 500G - ESPRESSO');
+    expect(t).toContain('ST JACK/CHOU FLEUR/ KUMQUAT (LUNCH)');
+  });
+});
