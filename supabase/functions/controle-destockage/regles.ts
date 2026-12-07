@@ -116,6 +116,28 @@ export function decisionDuJour(vente: VenteJour | null, heureUtc: number): 'trai
   return heureUtc >= 11 ? 'aucune-vente' : 'attendre';
 }
 
+// ── Relecture : lecture complète d'une table, jour « non lu », touches récentes ──
+/** Lit une table par pages de `taille` lignes (l'API Supabase s'arrête à 1 000 par requête) jusqu'à une page incomplète. */
+export async function toutesLesPages<T>(page: (de: number, a: number) => Promise<T[]>, taille = 1000): Promise<T[]> {
+  const out: T[] = [];
+  for (let de = 0; ; de += taille) {
+    const lot = await page(de, de + taille - 1);
+    out.push(...lot);
+    if (lot.length < taille) return out;
+  }
+}
+/** Après une erreur : noter le jour « non lu » seulement au rattrapage, et s'il n'a été ni noté dans ce passage ni déjà traité. */
+export const noterNonLu = (heureUtc: number, statutAvant: string | null, noteCePassage: boolean): boolean =>
+  heureUtc >= 11 && !noteCePassage && statutAvant !== 'traite' && statutAvant !== 'aucune-vente';
+/** Touches sans lien vues après le premier passage (plus de 10 min après la toute première vue), les plus récentes d'abord. */
+export function touchesRecentes(sansLien: readonly Touche[], premieresVues: ReadonlyMap<string, string>, max = Infinity): Touche[] {
+  const temps = [...premieresVues.values()].map(d => new Date(d).getTime()).filter(Number.isFinite);
+  if (!temps.length) return [];
+  const limite = Math.min(...temps) + 10 * 60 * 1000;
+  const t = (id: string) => new Date(premieresVues.get(id) ?? '').getTime();
+  return sansLien.filter(x => t(x.id) > limite).sort((a, b) => t(b.id) - t(a.id)).slice(0, max);
+}
+
 // ── Dates (jours calendaires AAAA-MM-JJ) ──
 export const jourParis = (d: Date): string => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
 export function ajouterJours(date: string, n: number): string {
@@ -192,11 +214,16 @@ const lien = (url: string | null): string => (url ? ` <a href="${esc(url)}" styl
 export const venteVide = (date: string): VenteJour => ({ date, encaisseTtc: 0, encaisseHt: 0, enCours: false, lignes: [] });
 const estVide = (v: VenteJour): boolean => v.encaisseTtc === 0 && !v.lignes.length;
 
-export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgences: readonly Urgence[], essai: boolean): string {
+/** Email du matin. `pistes` : touches sans lien les plus récentes, listées sous l'écart pour chercher la coupable. */
+export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgences: readonly Urgence[], essai: boolean, pistes: readonly Touche[] = []): string {
   const { ecartTtc } = ecartDuJour(v);
   const tete = estVide(v) ? `Aucune vente reçue par Yokitup le ${jourFr(v.date)}`
     : `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}${medianeEcart !== null ? ` (normale : ${montant(medianeEcart)})` : ''}`;
   let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC. ${IGNOREES}</div>`;
+  if (pistes.length && urgences.some(x => x.genre === 'ecart')) {
+    corps += section('Touches sans lien les plus récentes (piste pour l\'écart)',
+      `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5">${pistes.map(t => `<li>${esc(t.nom)}</li>`).join('')}</ul>`);
+  }
   for (const u of urgences.filter(x => x.genre !== 'ecart')) {
     corps += `<div style="margin-top:14px;font-size:15px"><b>${esc(u.titre)}</b>${u.montant !== null ? ` — ${montant(u.montant)}` : ''}</div>`
       + `<div style="font-size:13px;color:${MUTE}">${esc(u.detail)}${lien(u.lienYokitup)}</div>`;

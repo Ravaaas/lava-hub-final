@@ -24,7 +24,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import {
   ajouterJours, aEnvoyer, coutSuperieurPrix, decisionDuJour, ecartDuJour, emailHebdoHtml, emailMatinHtml, jourParis, lireTouches, lireVente,
-  listeHebdo, lundi, mediane, nouvellesTouches, numeroSemaine, sujetHebdo, sujetMatin, urgencesDuMatin, venteVide,
+  listeHebdo, lundi, mediane, noterNonLu, nouvellesTouches, numeroSemaine, sujetHebdo, sujetMatin, toutesLesPages, touchesRecentes, urgencesDuMatin, venteVide,
   type Touche, type Urgence, type VenteJour,
 } from "./regles.ts";
 
@@ -150,11 +150,16 @@ async function normale(date: string): Promise<number | null> {
   if (error) throw new Error(error.message);
   return mediane((data ?? []).map(l => Number(l.ecart_ttc)).filter(n => Number.isFinite(n)));
 }
+// Lectures complètes, page par page : l'API Supabase s'arrête à 1 000 lignes par requête (plus de 1 600 touches).
 async function touchesVues() {
-  const { data, error } = await admin.from("controle_destockage_touches").select("id,nom,type,relie,produit_id,premiere_vue");
-  if (error) throw new Error(error.message);
-  return data ?? [];
+  return await toutesLesPages(async (de, a) => {
+    const { data, error } = await admin.from("controle_destockage_touches").select("id,relie,premiere_vue").order("id").range(de, a);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
 }
+const premieresVues = (vues: { id: unknown; premiere_vue: unknown }[]) => new Map(vues.map(t => [s(t.id), s(t.premiere_vue)]));
+const sansLien = (cat: Touche[]) => cat.filter(t => t.type === "item" && !t.relie);
 async function noterTouches(cat: Touche[]) {
   const vu = new Date().toISOString();
   for (let i = 0; i < cat.length; i += 500) {
@@ -164,9 +169,12 @@ async function noterTouches(cat: Touche[]) {
   }
 }
 async function envoisFaits(): Promise<{ empreinte: string; genre: string; titre: string; lien: string | null }[]> {
-  const { data, error } = await admin.from("controle_destockage_envois").select("empreinte,genre,titre,lien");
-  if (error) throw new Error(error.message);
-  return (data ?? []).map(l => ({ empreinte: s(l.empreinte), genre: s(l.genre), titre: s(l.titre), lien: l.lien ? s(l.lien) : null }));
+  const data = await toutesLesPages(async (de, a) => {
+    const { data, error } = await admin.from("controle_destockage_envois").select("empreinte,genre,titre,lien").order("empreinte").range(de, a);
+    if (error) throw new Error(error.message);
+    return data ?? [];
+  });
+  return data.map(l => ({ empreinte: s(l.empreinte), genre: s(l.genre), titre: s(l.titre), lien: l.lien ? s(l.lien) : null }));
 }
 async function noterEnvois(lignes: { empreinte: string; genre: string; titre: string; lien: string | null }[]) {
   if (!lignes.length) return;
@@ -195,7 +203,8 @@ async function preparerMatin(cle: string, date: string, heureUtc: number) {
   const vente = decision === "traiter" && v ? v : venteVide(date);
   const norme = await normale(date);
   const urgences = urgencesDuMatin(vente, nouvelles, norme);
-  return { noms, v, vente, cat, vues, decision, norme, urgences };
+  const pistes = touchesRecentes(sansLien(cat), premieresVues(vues), 10);   // pour chercher d'où vient l'écart
+  return { noms, v, vente, cat, vues, decision, norme, urgences, pistes };
 }
 
 /** Liste de la semaine (lundi → dimanche) qui contient `jourDeLaSemaine`. */
@@ -203,18 +212,15 @@ async function preparerHebdo(cle: string, jourDeLaSemaine: string, cat: Touche[]
   const du = lundi(jourDeLaSemaine), au = ajouterJours(du, 6);
   const vs = await ventes(cle, du, au, noms);
   const jours = Array.from({ length: 7 }, (_, i) => ajouterJours(du, i)).map(date => ({ date, vente: vs.get(date) ?? null }));
-  const vues = await touchesVues();
-  const debut = vues.reduce((m, t) => (s(t.premiere_vue) < m ? s(t.premiere_vue) : m), "9999");
-  const apres = new Set(vues.filter(t => new Date(s(t.premiere_vue)).getTime() > new Date(debut).getTime() + 10 * 60 * 1000).map(t => s(t.id)));
-  const sansLien = cat.filter(t => t.type === "item" && !t.relie);
-  const recentes = sansLien.filter(t => apres.has(t.id));
+  const libres = sansLien(cat);
+  const recentes = touchesRecentes(libres, premieresVues(await touchesVues()));
   // Urgences encore ouvertes : touches toujours sans lien, produits dont le coût dépasse encore le prix cette semaine
-  const sansLienIds = new Set(sansLien.map(t => t.id));
+  const sansLienIds = new Set(libres.map(t => t.id));
   const trop = new Set([...vs.values()].flatMap(v => coutSuperieurPrix(v).seul.map(l => l.produitId)));
   const ouvertes: Urgence[] = (await envoisFaits()).filter(e =>
     (e.genre === "touche" && sansLienIds.has(e.empreinte.slice(7))) || (e.genre === "cout" && trop.has(e.empreinte.slice(5))))
     .map(e => ({ genre: e.genre as Urgence["genre"], empreinte: e.empreinte, titre: e.titre, detail: "", montant: null, lienYokitup: e.lien }));
-  const h = listeHebdo(jours, recentes, sansLien.length - recentes.length, ouvertes);
+  const h = listeHebdo(jours, recentes, libres.length - recentes.length, ouvertes);
   return { h, cle: `hebdo:${du.slice(0, 4)}-${String(numeroSemaine(du)).padStart(2, "0")}` };
 }
 
@@ -224,7 +230,7 @@ Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   const maintenant = new Date(), heureUtc = maintenant.getUTCHours();
   const aujourdhui = jourParis(maintenant), veille = ajouterJours(aujourdhui, -1);
-  let auto = false;
+  let auto = false, statutAvant: string | null = null, noteCePassage = false;
   try {
     const corps = await req.json().catch(() => ({}));
     const jeton = req.headers.get("x-cron-token");
@@ -247,7 +253,7 @@ Deno.serve(async (req) => {
         return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: to.length, semaine: h.semaine });
       }
       const p = await preparerMatin(cle, date, 23);
-      const sujet = sujetMatin(p.urgences.length, date), html = emailMatinHtml(p.vente, p.norme, p.urgences, corps.essai === true);
+      const sujet = sujetMatin(p.urgences.length, date), html = emailMatinHtml(p.vente, p.norme, p.urgences, corps.essai === true, p.pistes);
       if (corps.apercu === true) {
         const hebdo = corps.hebdo === true ? (await preparerHebdo(cle, date, p.cat, p.noms)).h : null;
         return reply({ ok: true, date, decision: p.decision, ecart: p.v ? ecartDuJour(p.v) : null, normale: p.norme, urgences: p.urgences, sujet, html,
@@ -264,9 +270,12 @@ Deno.serve(async (req) => {
     if (!to.length) return reply({ ok: false, message: "Aucun destinataire (secret CONTROLE_DESTINATAIRE)" });
     const resultat: Record<string, unknown> = { ok: true, date: veille };
     const deja = await jourConnu(veille);
+    statutAvant = deja;
+    let lu: { cat: Touche[]; noms: Map<string, string> } | null = null;   // réutilisé par la liste du lundi
     if (deja !== "traite" && deja !== "aucune-vente") {
       const { count } = await admin.from("controle_destockage_jours").select("date", { count: "exact", head: true });
       const p = await preparerMatin(cle, veille, heureUtc);
+      lu = { cat: p.cat, noms: p.noms };
       if (p.decision === "attendre") return reply({ ok: true, date: veille, attente: true });
       if (!count) await reprendreHistorique(cle, veille, p.noms);
       const norme = count ? p.norme : await normale(veille);
@@ -274,29 +283,32 @@ Deno.serve(async (req) => {
       const envois = await envoisFaits();
       const nouvelles = aEnvoyer(urgences, new Set(envois.map(e => e.empreinte)));
       if (nouvelles.length) {
-        const echec = await envoyer(to, sujetMatin(nouvelles.length, veille), emailMatinHtml(p.vente, norme, nouvelles, false));
+        const echec = await envoyer(to, sujetMatin(nouvelles.length, veille), emailMatinHtml(p.vente, norme, nouvelles, false, p.pistes));
         if (echec) return reply({ ok: false, message: echec });   // rien de retenu : nouvel essai au prochain passage
         await noterEnvois(nouvelles.map(u => ({ empreinte: u.empreinte, genre: u.genre, titre: u.titre, lien: u.lienYokitup })));
       }
       await noterTouches(p.cat);
       await noterJour(veille, p.decision === "traiter" ? p.v : null, p.decision === "traiter" ? "traite" : "aucune-vente", nouvelles.length, nouvelles.length > 0);
+      noteCePassage = true;
       Object.assign(resultat, { decision: p.decision, urgences: nouvelles.length, envoye: nouvelles.length > 0 });
     }
     // Le lundi : liste de la semaine écoulée, une seule fois
     const cleSemaine = `hebdo:${lundi(veille).slice(0, 4)}-${String(numeroSemaine(veille)).padStart(2, "0")}`;
     if (new Date(aujourdhui + "T12:00:00Z").getUTCDay() === 1 && !(await envoisFaits()).some(e => e.empreinte === cleSemaine)) {
-      const cat = await catalogue(cle), noms = await nomsProduits(cle);
+      const { cat, noms } = lu ?? { cat: await catalogue(cle), noms: await nomsProduits(cle) };   // déjà lus ce matin : pas de 2e lecture
       const { h, cle: cleHebdo } = await preparerHebdo(cle, veille, cat, noms);
       const echec = await envoyer(to, sujetHebdo(h.semaine), emailHebdoHtml(h, false));
       if (echec) return reply({ ok: false, message: echec });
       await noterEnvois([{ empreinte: cleHebdo, genre: "hebdo", titre: sujetHebdo(h.semaine), lien: null }]);
       resultat.hebdo = h.semaine;
     }
+    resultat.duree_s = Math.round((Date.now() - maintenant.getTime()) / 1000);   // à surveiller face au délai de 150 s
     return reply(resultat);
   } catch (e) {
     const message = "Erreur : " + (e as Error).message;
     // Au rattrapage de 11 h UTC, une lecture impossible est notée (signalée dans la liste du lundi) ; à 8 h, on réessaiera.
-    if (auto && heureUtc >= 11) await noterJour(veille, null, "non-lu", 0, false).catch(() => {});
+    // Jamais sur un jour déjà traité ou noté dans ce passage (ex. : la liste du lundi échoue après le contrôle du jour).
+    if (auto && noterNonLu(heureUtc, statutAvant, noteCePassage)) await noterJour(veille, null, "non-lu", 0, false).catch(() => {});
     return reply({ ok: false, message });
   }
 });

@@ -202,3 +202,37 @@ describe('email du matin sans vente', () => {
     expect(t).toContain('V. Cornas Barret 2027');
   });
 });
+
+describe('relecture finale', () => {
+  it('lit une table page par page au-delà de 1 000 lignes', async () => {
+    const table = Array.from({ length: 2345 }, (_, i) => i);
+    const appels: [number, number][] = [];
+    const tout = await r.toutesLesPages((de, a) => { appels.push([de, a]); return Promise.resolve(table.slice(de, Math.min(a + 1, de + 1000))); });
+    expect(tout).toHaveLength(2345);
+    expect(appels).toEqual([[0, 999], [1000, 1999], [2000, 2999]]);
+    expect(await r.toutesLesPages(() => Promise.resolve([]))).toEqual([]);
+  });
+  it('« non lu » seulement pour un jour pas encore noté, au rattrapage de 11 h', () => {
+    expect(r.noterNonLu(11, null, false)).toBe(true);
+    expect(r.noterNonLu(11, 'non-lu', false)).toBe(true);
+    expect(r.noterNonLu(8, null, false)).toBe(false);
+    expect(r.noterNonLu(11, 'traite', false)).toBe(false);
+    expect(r.noterNonLu(11, 'aucune-vente', false)).toBe(false);
+    expect(r.noterNonLu(11, null, true)).toBe(false);
+  });
+  it('touches sans lien récentes : vues après le premier passage, les plus récentes d\'abord', () => {
+    const vues = new Map([['a', '2026-12-08T08:00:01Z'], ['b', '2026-12-08T08:00:05Z'], ['c', '2026-12-09T08:00:00Z'], ['d', '2026-12-11T08:00:00Z'], ['e', '2026-12-10T08:00:00Z']]);
+    const sansLien = ['a', 'b', 'c', 'd', 'e', 'z'].map(id => touche(id, 'item', false));
+    expect(r.touchesRecentes(sansLien, vues).map(t => t.id)).toEqual(['d', 'e', 'c']);
+    expect(r.touchesRecentes(sansLien, vues, 2).map(t => t.id)).toEqual(['d', 'e']);
+    expect(r.touchesRecentes(sansLien, new Map())).toEqual([]);
+  });
+  it('email du matin : sous l\'écart, les touches sans lien les plus récentes comme piste', () => {
+    const v = vente(), u = r.urgencesDuMatin(v, [], null);
+    const t = texteSeul(r.emailMatinHtml(v, null, u, false, [touche('d', 'item', false, 'V. Saint-Joseph 2025')]));
+    expect(t).toContain('Touches sans lien les plus récentes');
+    expect(t).toContain('V. Saint-Joseph 2025');
+    const sansEcart = texteSeul(r.emailMatinHtml(r.venteVide('2026-12-06'), null, [], false, [touche('d', 'item', false, 'V. Saint-Joseph 2025')]));
+    expect(sansEcart).not.toContain('V. Saint-Joseph 2025');
+  });
+});
