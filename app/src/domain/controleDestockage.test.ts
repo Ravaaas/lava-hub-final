@@ -14,9 +14,9 @@ const lignesBrutes = [
   ligne(ROULOT, 1750, 2100, 5500), ligne(STJACK, 6576, 7232, 8275.34, 19), ligne(PAIN, 0, 0, 6620, 161),
   ligne(ESPRESSO, 4047, 4450, 0, 10), ligne(BOEUF, 1158500 - 1750 - 6576 - 4047 - 1, 1198750 - 2100 - 7232 - 4450, 35000, 65),
 ];
-const vente = () => r.lireVente(venteBrute, lignesBrutes, noms, '2026-12-05')!;
+const def = <T,>(v: T | null | undefined): T => { if (v == null) throw new Error('valeur absente'); return v; };
+const vente = () => def(r.lireVente(venteBrute, lignesBrutes, noms, '2026-12-05'));
 const touche = (id: string, type: 'item' | 'combo' | 'modifier', relie: boolean, nom = 'Touche ' + id): r.Touche => ({ id, nom, type, relie, produitId: relie ? 'p-' + id : null });
-const espaces = (t: string) => t.replace(/[  ]/g, ' ');
 
 describe('lecture des ventes Yokitup', () => {
   it('convertit les centimes en euros et lit les lignes avec le nom du produit', () => {
@@ -24,7 +24,7 @@ describe('lecture des ventes Yokitup', () => {
     expect(v.encaisseTtc).toBe(12341.5);
     expect(v.encaisseHt).toBe(11007.34);
     expect(v.enCours).toBe(false);
-    const roulot = v.lignes.find(l => l.produitId === ROULOT)!;
+    const roulot = def(v.lignes.find(l => l.produitId === ROULOT));
     expect(roulot).toMatchObject({ produit: 'Liqueur Abricot - Roulot', ht: 17.5, ttc: 21, cout: 55, quantite: 1 });
   });
   it('écart du jour = encaissé − lignes reliées, au centime', () => {
@@ -33,15 +33,15 @@ describe('lecture des ventes Yokitup', () => {
   it('sans vente ce jour-là : null ; entrée inattendue : ignorée sans erreur', () => {
     expect(r.lireVente(null, [], noms, '2026-12-05')).toBeNull();
     expect(r.lireVente({ date: '2026-12-04', amount_including_tax: '10' }, [], noms, '2026-12-05')).toBeNull();
-    const v = r.lireVente(venteBrute, [null, 'x', { product_id: '' }, ...lignesBrutes], noms, '2026-12-05')!;
+    const v = def(r.lireVente(venteBrute, [null, 'x', { product_id: '' }, ...lignesBrutes], noms, '2026-12-05'));
     expect(v.lignes).toHaveLength(5);
   });
   it('vente encore en cours d\'import (processing)', () => {
-    expect(r.lireVente({ ...venteBrute, processing: true }, lignesBrutes, noms, '2026-12-05')!.enCours).toBe(true);
+    expect(def(r.lireVente({ ...venteBrute, processing: true }, lignesBrutes, noms, '2026-12-05')).enCours).toBe(true);
   });
   it('produit inconnu : nom vide mais ligne gardée', () => {
-    const v = r.lireVente(venteBrute, [ligne('inconnu', 100, 110, 10)], noms, '2026-12-05')!;
-    expect(v.lignes[0]!.produit).toBe('');
+    const v = def(r.lireVente(venteBrute, [ligne('inconnu', 100, 110, 10)], noms, '2026-12-05'));
+    expect(v.lignes[0]?.produit).toBe('');
   });
 });
 
@@ -89,5 +89,66 @@ describe('touches', () => {
     const vues: r.ToucheVue[] = [{ id: 'a', relie: true }, { id: 'old', relie: false }];
     const cat = [touche('a', 'item', false), touche('old', 'item', false), touche('n', 'item', false), touche('ok', 'item', true), touche('m', 'modifier', false), touche('c', 'combo', false)];
     expect(r.nouvellesTouches(vues, cat, false).map(t => t.id)).toEqual(['a', 'n']);
+  });
+});
+
+const jour = (date: string, encaisseTtc: number, relieTtc: number, lignes: r.LigneVente[] = []): r.VenteJour =>
+  ({ date, encaisseTtc, encaisseHt: encaisseTtc, enCours: false, lignes: [...lignes, { produitId: 'p-x', produit: 'X', quantite: 1, quantiteBase: 1, ht: relieTtc, ttc: relieTtc, cout: 1 }] });
+
+describe('urgences du matin', () => {
+  it('écart : alerte au-delà de 5 €, une par jour, avec la normale', () => {
+    expect(r.SEUIL_ECART_TTC).toBe(5);
+    expect(r.urgencesDuMatin(jour('2026-12-05', 104.99, 100), [], 140.09)).toEqual([]);
+    const u = r.urgencesDuMatin(jour('2026-12-05', 105.01, 100), [], 140.09);
+    expect(u).toHaveLength(1);
+    expect(u[0]).toMatchObject({ genre: 'ecart', empreinte: 'ecart:2026-12-05', montant: 5.01, lienYokitup: null });
+    expect(u[0]?.detail).toContain('140,09');
+  });
+  it('nouvelle touche à relier, et coût > prix pour un produit vendu seul (pas les plats de menu)', () => {
+    const u = r.urgencesDuMatin(vente(), [touche('n', 'item', false, 'Salé 2 - Boeuf Mariage')], null);
+    const touches = u.filter(x => x.genre === 'touche'), couts = u.filter(x => x.genre === 'cout');
+    expect(touches).toEqual([expect.objectContaining({ empreinte: 'touche:n', titre: 'Nouvelle touche à relier dans Yokitup : Salé 2 - Boeuf Mariage' })]);
+    expect(couts).toEqual([expect.objectContaining({ empreinte: 'cout:' + ROULOT, montant: 37.5, lienYokitup: 'https://stock.yokitup.com/products/' + ROULOT })]);
+    expect(u[0]?.genre).toBe('ecart');   // triées par montant décroissant : l'écart (354 €) d'abord
+  });
+  it('une urgence ne repart pas ; l\'écart d\'un autre jour, si', () => {
+    const a = r.urgencesDuMatin(jour('2026-12-05', 200, 100), [], null), b = r.urgencesDuMatin(jour('2026-12-06', 200, 100), [], null);
+    const deja = new Set(a.map(u => u.empreinte));
+    expect(r.aEnvoyer(a, deja)).toEqual([]);
+    expect(r.aEnvoyer(b, deja).map(u => u.empreinte)).toEqual(['ecart:2026-12-06']);
+  });
+  it('vente pas encore arrivée : attendre jusqu\'au rattrapage de 11 h UTC', () => {
+    expect(r.decisionDuJour(null, 8)).toBe('attendre');
+    expect(r.decisionDuJour({ ...vente(), enCours: true }, 8)).toBe('attendre');
+    expect(r.decisionDuJour(null, 11)).toBe('aucune-vente');
+    expect(r.decisionDuJour({ ...vente(), enCours: true }, 11)).toBe('aucune-vente');
+    expect(r.decisionDuJour(vente(), 8)).toBe('traiter');
+  });
+});
+
+describe('dates', () => {
+  it('jour à Paris, veille, semaine ISO', () => {
+    expect(r.jourParis(new Date('2026-12-07T08:00:00Z'))).toBe('2026-12-07');
+    expect(r.jourParis(new Date('2026-12-06T23:30:00Z'))).toBe('2026-12-07');
+    expect(r.ajouterJours('2026-12-01', -1)).toBe('2026-11-30');
+    expect(r.numeroSemaine('2026-12-07')).toBe(50);
+    expect(r.numeroSemaine('2026-12-06')).toBe(49);
+    expect(r.lundi('2026-12-06')).toBe('2026-11-30');
+  });
+});
+
+describe('liste du lundi', () => {
+  it('jours, total de l\'écart et part du chiffre d\'affaires, touches récentes (30 au plus), coûts', () => {
+    const jours = [{ date: '2026-11-30', vente: jour('2026-11-30', 1000, 900) }, { date: '2026-12-01', vente: null }, { date: '2026-12-05', vente: vente() }];
+    const recentes = Array.from({ length: 35 }, (_, i) => touche(`t${String(i)}`, 'item', false));
+    const h = r.listeHebdo(jours, recentes, 900, []);
+    expect(h.semaine).toBe(49);
+    expect(h.jours.map(j => [j.date, j.encaisseTtc, j.ecartTtc])).toEqual([['2026-11-30', 1000, 100], ['2026-12-01', null, null], ['2026-12-05', 12341.5, 354]]);
+    expect(h.ecartTotal).toBe(454);
+    expect(h.partCa).toBeCloseTo(454 / 13341.5, 6);
+    expect(h.touchesSansLien).toHaveLength(30);
+    expect(h.autresTouches).toBe(905);
+    expect(h.coutNul.map(l => l.produitId)).toEqual([ESPRESSO]);
+    expect(h.menuCoutSuperieur.map(l => l.produitId)).toEqual([STJACK]);
   });
 });

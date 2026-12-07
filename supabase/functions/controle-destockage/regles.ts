@@ -77,3 +77,91 @@ export function nouvellesTouches(vues: readonly ToucheVue[], catalogue: readonly
   const avant = new Map(vues.map(t => [t.id, t.relie]));
   return catalogue.filter(t => t.type === 'item' && !t.relie && (!avant.has(t.id) || avant.get(t.id) === true));
 }
+
+// ── Urgences du matin ──
+export const SEUIL_ECART_TTC = 5;
+export type Urgence = { genre: 'touche' | 'ecart' | 'cout'; empreinte: string; titre: string; detail: string; montant: number | null; lienYokitup: string | null };
+
+const PRODUIT_URL = 'https://stock.yokitup.com/products/';
+export const montant = (n: number): string => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+const jourFr = (date: string): string => new Date(date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medianeEcart: number | null): Urgence[] {
+  const out: Urgence[] = [];
+  const { ecartTtc } = ecartDuJour(v);
+  if (ecartTtc > SEUIL_ECART_TTC) out.push({
+    genre: 'ecart', empreinte: 'ecart:' + v.date, montant: ecartTtc, lienYokitup: null,
+    titre: `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}`,
+    detail: `Encaissé ${montant(v.encaisseTtc)} TTC, dont ${montant(arrondi(v.encaisseTtc - ecartTtc))} sortis du stock.`
+      + (medianeEcart !== null ? ` Normale des 28 derniers jours : ${montant(medianeEcart)}.` : ''),
+  });
+  for (const t of nouvelles) out.push({
+    genre: 'touche', empreinte: 'touche:' + t.id, montant: null, lienYokitup: null,
+    titre: `Nouvelle touche à relier dans Yokitup : ${t.nom}`,
+    detail: 'Touche de la caisse sans produit Yokitup : ses ventes ne sortent rien du stock. À relier à un produit (ou à marquer ignorée si elle ne vend rien de stocké).',
+  });
+  for (const l of coutSuperieurPrix(v).seul) out.push({
+    genre: 'cout', empreinte: 'cout:' + l.produitId, montant: arrondi(l.cout - l.ht), lienYokitup: PRODUIT_URL + l.produitId,
+    titre: `Coût supérieur au prix : ${l.produit || l.produitId}`,
+    detail: `${l.quantite} vendu(s) ${montant(l.ht)} HT pour ${montant(l.cout)} de coût (${l.quantiteBase} sorti du stock) : vérifier la quantité associée à la touche.`,
+  });
+  return out.sort((a, b) => (b.montant ?? 0) - (a.montant ?? 0));
+}
+
+export const aEnvoyer = (urgences: readonly Urgence[], dejaEnvoyees: ReadonlySet<string>): Urgence[] => urgences.filter(u => !dejaEnvoyees.has(u.empreinte));
+
+/** 8 h UTC : la vente de la veille peut manquer ou être en cours d'import → attendre le rattrapage de 11 h UTC. */
+export function decisionDuJour(vente: VenteJour | null, heureUtc: number): 'traiter' | 'attendre' | 'aucune-vente' {
+  if (vente && !vente.enCours) return 'traiter';
+  return heureUtc >= 11 ? 'aucune-vente' : 'attendre';
+}
+
+// ── Dates (jours calendaires AAAA-MM-JJ) ──
+export const jourParis = (d: Date): string => d.toLocaleDateString('en-CA', { timeZone: 'Europe/Paris' });
+export function ajouterJours(date: string, n: number): string {
+  const d = new Date(date + 'T12:00:00Z');
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+export const lundi = (date: string): string => ajouterJours(date, -((new Date(date + 'T12:00:00Z').getUTCDay() + 6) % 7));
+export function numeroSemaine(date: string): number {
+  const jeudi = new Date(ajouterJours(lundi(date), 3) + 'T12:00:00Z');
+  const debut = new Date(Date.UTC(jeudi.getUTCFullYear(), 0, 1, 12));
+  return 1 + Math.floor((jeudi.getTime() - debut.getTime()) / 86400000 / 7);
+}
+
+// ── Liste du lundi ──
+export const MAX_TOUCHES_LISTEES = 30;
+export type Hebdo = {
+  semaine: number; du: string; au: string;
+  jours: { date: string; encaisseTtc: number | null; ecartTtc: number | null }[];
+  ecartTotal: number; partCa: number | null;
+  touchesSansLien: Touche[]; autresTouches: number;
+  coutNul: LigneVente[]; menuCoutSuperieur: LigneVente[]; urgencesOuvertes: Urgence[];
+};
+
+/** Lignes de plusieurs jours regroupées par produit (quantités, montants et coûts additionnés). */
+function parProduit(lignes: readonly LigneVente[]): LigneVente[] {
+  const m = new Map<string, LigneVente>();
+  for (const l of lignes) {
+    const a = m.get(l.produitId);
+    m.set(l.produitId, a ? { ...a, quantite: a.quantite + l.quantite, quantiteBase: a.quantiteBase + l.quantiteBase, ht: arrondi(a.ht + l.ht), ttc: arrondi(a.ttc + l.ttc), cout: arrondi(a.cout + l.cout) } : { ...l });
+  }
+  return [...m.values()];
+}
+
+export function listeHebdo(jours: readonly { date: string; vente: VenteJour | null }[], recentes: readonly Touche[], anciennes: number, urgencesOuvertes: readonly Urgence[]): Hebdo {
+  const ventes = jours.map(j => j.vente).filter((v): v is VenteJour => !!v);
+  const lignes = jours.map(j => ({ date: j.date, encaisseTtc: j.vente?.encaisseTtc ?? null, ecartTtc: j.vente ? ecartDuJour(j.vente).ecartTtc : null }));
+  const ecartTotal = arrondi(lignes.reduce((s, j) => s + (j.ecartTtc ?? 0), 0));
+  const ca = ventes.reduce((s, v) => s + v.encaisseTtc, 0);
+  const toutes = ventes.flatMap(v => v.lignes);
+  const du = jours[0]?.date ?? '', au = jours[jours.length - 1]?.date ?? '';
+  return {
+    semaine: du ? numeroSemaine(du) : 0, du, au, jours: lignes, ecartTotal, partCa: ca > 0 ? ecartTotal / ca : null,
+    touchesSansLien: recentes.slice(0, MAX_TOUCHES_LISTEES), autresTouches: Math.max(recentes.length - MAX_TOUCHES_LISTEES, 0) + anciennes,
+    coutNul: parProduit(toutes).filter(l => l.ht > 0 && l.cout === 0),
+    menuCoutSuperieur: parProduit(toutes.filter(l => estPlatDeMenu(l.produit))).filter(l => l.ht > 0 && l.cout > l.ht),
+    urgencesOuvertes: [...urgencesOuvertes],
+  };
+}
