@@ -170,6 +170,8 @@ describe('emails', () => {
     expect(t).toContain('touches marquées ignorées');
     expect(t.indexOf('354,00 €')).toBeLessThan(t.indexOf('Nouvelle touche à relier dans Yokitup : Salé 2 - Boeuf Mariage'));
     expect(t).toContain('Coût supérieur au prix : Liqueur Abricot - Roulot');
+    expect(t).toContain('1 vendu à 17,50 € HT, mais 55,00 € sortis du stock : vérifier la quantité associée à la touche dans Yokitup.');
+    expect(t).not.toContain('sorti du stock)');
     expect(html).toContain('href="https://stock.yokitup.com/products/' + ROULOT + '"');
     expect(html).not.toMatch(/ESSAI/);
     expect(r.emailMatinHtml(v, null, u, true)).toMatch(/ESSAI/);

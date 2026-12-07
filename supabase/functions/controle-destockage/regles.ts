@@ -103,7 +103,8 @@ export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medi
   for (const l of coutSuperieurPrix(v).seul) out.push({
     genre: 'cout', empreinte: 'cout:' + l.produitId, montant: arrondi(l.cout - l.ht), lienYokitup: PRODUIT_URL + l.produitId,
     titre: `Coût supérieur au prix : ${l.produit || l.produitId}`,
-    detail: `${l.quantite} vendu(s) ${montant(l.ht)} HT pour ${montant(l.cout)} de coût (${l.quantiteBase} sorti du stock) : vérifier la quantité associée à la touche.`,
+    // Pas de quantité brute (« 1000 ») : Yokitup n'en donne pas l'unité (ml, g, pièce…), seul le coût sorti est parlant.
+    detail: `${l.quantite} vendu${l.quantite > 1 ? 's' : ''} à ${montant(l.ht)} HT, mais ${montant(l.cout)} sortis du stock : vérifier la quantité associée à la touche dans Yokitup.`,
   });
   return out.sort((a, b) => (b.montant ?? 0) - (a.montant ?? 0));
 }
