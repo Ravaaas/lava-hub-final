@@ -287,12 +287,10 @@ Deno.serve(async (req) => {
     if (new Date(aujourdhui + "T12:00:00Z").getUTCDay() === 1 && !(await envoisFaits()).some(e => e.empreinte === cleSemaine)) {
       const cat = await catalogue(cle), noms = await nomsProduits(cle);
       const { h, cle: cleHebdo } = await preparerHebdo(cle, veille, cat, noms);
-      {
-        const echec = await envoyer(to, sujetHebdo(h.semaine), emailHebdoHtml(h, false));
-        if (echec) return reply({ ok: false, message: echec });
-        await noterEnvois([{ empreinte: cleHebdo, genre: "hebdo", titre: sujetHebdo(h.semaine), lien: null }]);
-        resultat.hebdo = h.semaine;
-      }
+      const echec = await envoyer(to, sujetHebdo(h.semaine), emailHebdoHtml(h, false));
+      if (echec) return reply({ ok: false, message: echec });
+      await noterEnvois([{ empreinte: cleHebdo, genre: "hebdo", titre: sujetHebdo(h.semaine), lien: null }]);
+      resultat.hebdo = h.semaine;
     }
     return reply(resultat);
   } catch (e) {

@@ -32,7 +32,7 @@ React 19 + TypeScript strict + Vite dans `app/`, données dans Supabase. Chaque 
 - Un compte Auth par personne, email `prenom.nom@lava-hub.local` **fabriqué par l'app (jamais saisi ni affiché)**. Connexion : Cuisine/Salle → profil → mot de passe ; création du mot de passe par l'Edge Function `equipe`.
 - RLS : lecture = membre actif connecté (`mon_role()`) ; écriture = `is_admin()` (groupes : admin ou salle). L'email du propriétaire est admin de secours dans `mon_role()` et l'app. `profils_connexion()` est la seule fonction publique.
 - La clé `anon` (`app/src/lib/supabase.ts`) est publique ; **jamais de `service_role`** dans l'app ou le dépôt.
-- Edge Functions (`equipe`, `recap-pertes`, `recap-groupes`, `allergenes-menus`, `yokitup`) : **déploiement à la main**, tous leurs fichiers ensemble ; secrets collés par le propriétaire. **Toute évolution de la fiche groupe se répercute dans `supabase/functions/recap-groupes/domaine.ts` et `pdf.ts`** (voir `docs/FONCTIONS.md`).
+- Edge Functions (`equipe`, `recap-pertes`, `recap-groupes`, `allergenes-menus`, `yokitup`, `controle-destockage`) : **déploiement à la main**, tous leurs fichiers ensemble ; secrets collés par le propriétaire. **Toute évolution de la fiche groupe se répercute dans `supabase/functions/recap-groupes/domaine.ts` et `pdf.ts`** (voir `docs/FONCTIONS.md`).
 
 ## Conventions et pièges
 - Noms de fiches techniques en MAJUSCULES. Config = Équipe / Catégories / Yokitup / Sauvegarde.
