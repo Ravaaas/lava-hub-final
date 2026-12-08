@@ -131,10 +131,10 @@ export function chercherMot(mot: string, textes: readonly string[]): string | un
 /** Plat écrit à la main : ce qui suit « sans », jusqu'à la ponctuation ou « avec », n'est pas dans le plat (« Magret sans vinaigre agrume »). */
 export const sansExclusions = (texte: string): string => texte.replace(/\bsans\b(?:(?! avec\b| [-–—] )[^,;.:+/()|&])*/gi, " ");
 
-/** Ce qu'un plat écrit à la main exclut : « Tartare de veau sans anchois » → « anchois » (plusieurs : « sans oignon ni ail »). */
+/** Ce qu'un plat écrit à la main exclut : « Tartare de veau sans anchois » → « anchois » (« ss » vaut « sans » ; plusieurs : « sans oignon ni ail »). */
 export function motsExclus(texte: string): string[] {
   const out: string[] = [];
-  for (const m of texte.matchAll(/\bsans\b((?:(?! avec\b| [-–—] )[^,;.:+/()|&])*)/gi)) {
+  for (const m of texte.matchAll(/\b(?:sans|ss)\b((?:(?! avec\b| [-–—] )[^,;.:+/()|&])*)/gi)) {
     for (const part of (m[1] ?? "").split(/\b(?:et|ou|ni)\b/i)) {
       const mot = norm(part).replace(/^(?:(?:de|d|du|des|le|la|les|l|au|aux|un|une) )+/, "").trim();
       if (mot) out.push(mot);
@@ -146,7 +146,7 @@ export function motsExclus(texte: string): string[] {
 const MOTS_VIDES = new Set(["de", "d", "du", "des", "le", "la", "les", "l", "au", "aux", "a", "un", "une", "et", "en"]);
 /** Mots du nom d'un plat adapté écrits avant « sans » : « Tartare de veau sans anchois » → « tartare », « veau ». */
 export const motsAvantSans = (texte: string): string[] =>
-  (norm(texte).split(/\bsans\b/)[0] ?? "").split(/[^a-z0-9]+/).filter((m) => m && !MOTS_VIDES.has(m));
+  (norm(texte).split(/\b(?:sans|ss)\b/)[0] ?? "").split(/[^a-z0-9]+/).filter((m) => m && !MOTS_VIDES.has(m) && !/^\d+$/.test(m));
 
 /**
  * Vrai si l'un des textes contient tous les mots de ce qu'un plat adapté exclut, même séparés ou sans les petits mots :
@@ -154,7 +154,19 @@ export const motsAvantSans = (texte: string): string[] =>
  */
 export function contientExclu(exclu: string, textes: readonly string[]): boolean {
   const mots = norm(exclu).split(/[^a-z0-9]+/).filter((m) => m && !MOTS_VIDES.has(m));
-  return mots.length > 0 && textes.some((t) => mots.every((m) => chercherMot(m, [t]) !== undefined));
+  return mots.length > 0 && textes.some((t) => mots.every((m) => chercherMot(m, [t]) !== undefined || (m.length >= 6 && fauteProche(m, t))));
+}
+
+/** Un mot du texte ne diffère de `mot` que d'une lettre (de trop, de moins, changée ou inversée) : « biquinoh » pour « biquinho ». */
+function fauteProche(mot: string, texte: string): boolean {
+  const proche = (a: string, b: string): boolean => {
+    if (Math.abs(a.length - b.length) > 1) return false;
+    let i = 0;
+    while (i < a.length && i < b.length && a[i] === b[i]) i++;
+    const x = a.slice(i), y = b.slice(i);
+    return x.slice(1) === y.slice(1) || x.slice(1) === y || x === y.slice(1) || (x.length > 1 && y.length > 1 && x[0] === y[1] && x[1] === y[0] && x.slice(2) === y.slice(2));
+  };
+  return norm(texte).split(/[^a-z0-9]+/).some((k) => k.length >= 6 && k !== mot && proche(k.replace(/[sx]$/, ""), mot.replace(/[sx]$/, "")));
 }
 
 /** Ce qu'un régime exclut, trouvé dans les allergènes déclarés du plat, puis dans ses textes : l'aliment (par exemple « bœuf » pour un végétarien). */

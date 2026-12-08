@@ -498,7 +498,7 @@ export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette
     const portions = sommePortions(parts.map(x => x.q));
     if (event) return {
       nom, portions, fiche: true, portionMenu: false, ...(estUnitaire(event.pour) ? {} : { lot: event.pour }),
-      elements: event.elements.map(e => ({ nom: e.nom, parPortion: e.grammage, total: estUnitaire(event.pour) ? totalElement(e.grammage, portions) : '—' })),
+      elements: event.elements.map(e => ({ nom: e.nom, parPortion: e.grammage, total: estUnitaire(event.pour) ? totalElement(e.grammage, sommePortions(parts.filter(x => !x.sans.some(m => contientExclu(m, [e.nom]))).map(x => x.q))) : '—' })),
     };
     return {
       nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && fr.elements.some((e) => !!e.grammageMenu),

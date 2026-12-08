@@ -109,6 +109,17 @@ describe('fiche de fonction', () => {
     expect(srv.construireFiche(g, [], t.map(srv.lireFicheRecette), fl.map(srv.lireFiche)).emporter).toEqual(res);
   });
 
+  it('plats adaptés reliés à des personnes (sans « remplace », « ss » pour « sans ») : pas de tableau, quantités corrigées', () => {
+    const event = { id: 'e1', pour: '1 pièce', allergenes: [], traces: [], elements: [{ nom: 'CONDIMENT PIMENT BIQUINOH', grammage: '7 g' }, { nom: 'BEURRE', grammage: '10 g' }, { nom: 'SIPHON CELERI CAFÉ', grammage: '30 g' }] };
+    const n3: Niveau[] = [{ nom: 'Salé 3', plats: [{ texte: 'RISOTTO (EVENT)', qte: 22, event }, { texte: '1 RISOTTO SS BIQUINHO', qte: 1, pour: ['a'] }, { texte: 'RISOTTO SS BIQUINHO ET SIPHON CAFÉ', qte: 1, pour: ['b'] }] }];
+    const res = aEmporter(n3, [], [], 24, 'carte');
+    expect(res).toHaveLength(1);
+    expect(res[0]).toMatchObject({ portions: 24, elements: [{ total: '170 g' }, { total: '264 g' }, { total: '759 g' }] });
+    const bruts = n3.map(n => ({ nom: n.nom, plats: n.plats.map(p => ('texte' in p ? { text: p.texte, qte: p.qte, pour: p.pour, event: p.event } : p)) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-11', pax: 24, exterieur: true, niveaux: bruts });
+    expect(srv.construireFiche(g, [], [], []).emporter).toEqual(res);
+  });
+
   it('pas de salle à réserver, et plusieurs portions par personne acceptées', () => {
     const o = { id: 'o', date: '2026-12-11', heure: '12:00', salle: '', exterieur: true } as Groupe;
     expect(groupesEnConflit({ date: '2026-12-11', heure: '12:30', salle: '', exterieur: true }, [o])).toEqual([]);
