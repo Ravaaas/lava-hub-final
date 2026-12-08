@@ -85,7 +85,7 @@ export function nouvellesTouches(vues: readonly ToucheVue[], catalogue: readonly
 }
 
 // ── Ventes de L'Addition : le détail que Yokitup n'a pas (il ne reçoit que les ventes des touches reliées) ──
-export type VenteCaisse = { id: string; nom: string; quantite: number; ttc: number };
+export type VenteCaisse = { id: string; nom: string; quantite: number; ttc: number; horsMenu: number };   // horsMenu : quantité vendue seule, pas dans un menu
 const TYPES_HORS_STOCK = new Set([201, 302]);   // menus (prix réparti dans leurs plats), commentaires à la demande
 
 /** Ventes du jour par produit (identifiant de la caisse), sans menus, commentaires ni nom du vendeur. */
@@ -96,8 +96,9 @@ export function lireVentesCaisse(lignes: readonly unknown[]): VenteCaisse[] {
     const id = l ? texte(l.id_product) : '';
     if (!l || !a || !id || id === '0' || TYPES_HORS_STOCK.has(Number(l.type_id))) continue;
     const prec = m.get(id);
-    const quantite = (prec?.quantite ?? 0) + nombre(a.quantity), ttc = arrondi((prec?.ttc ?? 0) + nombre(a.product_amount_ivat));
-    m.set(id, { id, nom: prec?.nom || texte(l.name_wo_menu) || texte(l.name), quantite, ttc });
+    const q = nombre(a.quantity), quantite = (prec?.quantite ?? 0) + q, ttc = arrondi((prec?.ttc ?? 0) + nombre(a.product_amount_ivat));
+    const horsMenu = (prec?.horsMenu ?? 0) + (texte(l.menu_name) ? 0 : q);
+    m.set(id, { id, nom: prec?.nom || texte(l.name_wo_menu) || texte(l.name), quantite, ttc, horsMenu });
   }
   return [...m.values()];
 }
@@ -105,6 +106,20 @@ export function lireVentesCaisse(lignes: readonly unknown[]): VenteCaisse[] {
  *  Pas les touches à 0 € : carafe d'eau, messages pour la cuisine (« Stop dessert »), rien de stocké. */
 export const venduesSansLien = (ventes: readonly VenteCaisse[], reliees: ReadonlySet<string>): VenteCaisse[] =>
   ventes.filter(v => v.quantite > 0 && v.ttc > 0 && !reliees.has(v.id)).sort((a, b) => b.ttc - a.ttc);
+
+/** Produits Yokitup vendus ce jour-là uniquement dans des menus (d'après L'Addition) : la caisse leur donne une part du prix
+ *  du menu, la comparer à leur coût n'a pas de sens (ex. : « Salé 4 - 75 », risotto du menu dégustation, 1,15 €). */
+export function produitsEnMenuSeulement(ventes: readonly VenteCaisse[], touches: readonly Touche[]): Set<string> {
+  const parTouche = new Map(ventes.map(v => [v.id, v]));
+  const vendus = new Map<string, { quantite: number; horsMenu: number }>();
+  for (const t of touches) {
+    const v = t.relie && t.produitId ? parTouche.get(t.remoteId) : undefined;
+    if (!v || !t.produitId) continue;
+    const a = vendus.get(t.produitId) ?? { quantite: 0, horsMenu: 0 };
+    vendus.set(t.produitId, { quantite: a.quantite + v.quantite, horsMenu: a.horsMenu + v.horsMenu });
+  }
+  return new Set([...vendus].filter(([, x]) => x.quantite > 0 && x.horsMenu === 0).map(([id]) => id));
+}
 
 // ── Urgences du matin ──
 export const SEUIL_ECART_TTC = 5;
@@ -115,8 +130,10 @@ export const montant = (n: number): string => n.toLocaleString('fr-FR', { minimu
 const jourFr = (date: string): string => new Date(date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
 /** `sansLien` : produits vendus sans lien d'après L'Addition (une urgence chacun, une seule fois) ; null si L'Addition
- *  n'a pas pu être lue : alors le montant global d'après Yokitup, au-delà de 5 €. */
-export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medianeEcart: number | null, sansLien: readonly VenteCaisse[] | null = null): Urgence[] {
+ *  n'a pas pu être lue : alors le montant global d'après Yokitup, au-delà de 5 €.
+ *  `enMenu` : produits vendus seulement dans des menus ce jour-là (pas d'alerte « coût supérieur au prix »). */
+export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medianeEcart: number | null, sansLien: readonly VenteCaisse[] | null = null,
+  enMenu: ReadonlySet<string> = new Set()): Urgence[] {
   const out: Urgence[] = [];
   const { ecartTtc } = ecartDuJour(v);
   for (const s of sansLien ?? []) out.push({
@@ -135,7 +152,7 @@ export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medi
     titre: `Nouvelle touche à relier dans Yokitup : ${t.nom}`,
     detail: 'Touche de la caisse sans produit Yokitup : ses ventes ne sortent rien du stock. À relier à un produit (ou à marquer ignorée si elle ne vend rien de stocké).',
   });
-  for (const l of coutSuperieurPrix(v).seul) out.push({
+  for (const l of coutSuperieurPrix(v).seul.filter(x => !enMenu.has(x.produitId))) out.push({
     genre: 'cout', empreinte: 'cout:' + l.produitId, montant: arrondi(l.cout - l.ht), lienYokitup: PRODUIT_URL + l.produitId,
     titre: `Coût supérieur au prix : ${l.produit || l.produitId}`,
     // Pas de quantité brute (« 1000 ») : Yokitup n'en donne pas l'unité (ml, g, pièce…), seul le coût sorti est parlant.

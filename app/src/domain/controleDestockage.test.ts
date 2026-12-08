@@ -253,9 +253,9 @@ describe('ventes de L\'Addition', () => {
   it('additionne par produit, sans les menus (prix réparti dans leurs plats), les commentaires ni le nom du serveur', () => {
     const v = r.lireVentesCaisse(caisseBrute);
     expect(v).toEqual([
-      { id: 'UDA4A-606012', nom: 'Be water pétillante', quantite: 20, ttc: 60 },
-      { id: 'UDA4A-51937', nom: 'Salé 1 - 49', quantite: 22, ttc: 489.94 },
-      { id: 'JU0BI-1', nom: 'V. Saint-Joseph 2025', quantite: 3, ttc: 129 },
+      { id: 'UDA4A-606012', nom: 'Be water pétillante', quantite: 20, ttc: 60, horsMenu: 20 },
+      { id: 'UDA4A-51937', nom: 'Salé 1 - 49', quantite: 22, ttc: 489.94, horsMenu: 0 },
+      { id: 'JU0BI-1', nom: 'V. Saint-Joseph 2025', quantite: 3, ttc: 129, horsMenu: 3 },
     ]);
     expect(JSON.stringify(v)).not.toContain('Serveur');
   });
@@ -267,6 +267,16 @@ describe('ventes de L\'Addition', () => {
     const lignes = [...caisseBrute, ligneCaisse('UDA4A-606014', 'Carafe d’eau', 105, 24, 0), ligneCaisse('A710E-66101', 'Stop dessert', 1, 1, 0)];
     const s = r.venduesSansLien(r.lireVentesCaisse(lignes), new Set(['UDA4A-51937']));
     expect(s.map(x => x.id)).toEqual(['JU0BI-1', 'UDA4A-606012']);
+  });
+  it('plat vendu seulement dans un menu ce jour-là (part du prix du menu) : pas d\'alerte « coût supérieur au prix »', () => {
+    const t = (id: string, remoteId: string, produitId: string): r.Touche => ({ id, nom: id, type: 'item', relie: true, produitId, remoteId });
+    const touches = [t('t1', 'A8FI3-862584', ROULOT), t('t2', 'A8FI3-863826', ROULOT), t('t3', 'JU0BI-1', STJACK), t('t4', 'X-sans', 'p-x')];
+    const enMenu = r.lireVentesCaisse([ligneCaisse('A8FI3-862584', 'Salé 4 - 75', 4, 1, 1.15, 'Menu 75 - sans viande'), ...caisseBrute]);
+    expect([...r.produitsEnMenuSeulement(enMenu, touches)]).toEqual([ROULOT]);   // STJACK vendu à la carte, p-x pas vendu
+    expect(r.urgencesDuMatin(vente(), [], null, [], r.produitsEnMenuSeulement(enMenu, touches)).map(x => x.genre)).toEqual([]);
+    const aussiCarte = r.lireVentesCaisse([ligneCaisse('A8FI3-862584', 'Salé 4 - 75', 4, 1, 1.15, 'Menu 75'), ligneCaisse('A8FI3-863826', 'Risotto', 4, 1, 22)]);
+    expect([...r.produitsEnMenuSeulement(aussiCarte, touches)]).toEqual([]);
+    expect(r.urgencesDuMatin(vente(), [], null, []).map(x => x.genre)).toEqual(['cout']);   // sans L'Addition : inchangé
   });
   it('urgences : une par produit vendu sans lien (au lieu du montant global), une seule fois chacune', () => {
     const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));

@@ -29,7 +29,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import {
   ajouterJours, aEnvoyer, coutSuperieurPrix, decisionDuJour, ecartDuJour, emailHebdoHtml, emailMatinHtml, jourParis, lireTouches, lireVente,
-  lireVentesCaisse, listeHebdo, lundi, mediane, venduesSansLien, noterNonLu, nouvellesTouches, numeroSemaine, sujetHebdo, sujetMatin, toutesLesPages, touchesRecentes, urgencesDuMatin, venteVide,
+  lireVentesCaisse, listeHebdo, lundi, mediane, produitsEnMenuSeulement, venduesSansLien, noterNonLu, nouvellesTouches, numeroSemaine, sujetHebdo, sujetMatin, toutesLesPages, touchesRecentes, urgencesDuMatin, venteVide,
   type Touche, type Urgence, type VenteCaisse, type VenteJour,
 } from "./regles.ts";
 
@@ -265,15 +265,18 @@ async function preparerMatin(cle: string, date: string, heureUtc: number) {
   const vente = decision === "traiter" && v ? v : venteVide(date);
   const norme = await normale(date);
   // Détail de L'Addition : produits vendus dont la touche n'est reliée à rien (null si L'Addition n'est pas lisible)
-  let erreurCaisse: string | null = null, sansLienCaisse: VenteCaisse[] | null = null;
+  let erreurCaisse: string | null = null, sansLienCaisse: VenteCaisse[] | null = null, enMenu = new Set<string>();
   try {
     const caisse = await ventesCaisse(date);
-    if (caisse) sansLienCaisse = venduesSansLien(caisse, new Set(cat.filter(t => t.relie && t.remoteId).map(t => t.remoteId)));
+    if (caisse) {
+      sansLienCaisse = venduesSansLien(caisse, new Set(cat.filter(t => t.relie && t.remoteId).map(t => t.remoteId)));
+      enMenu = produitsEnMenuSeulement(caisse, cat);
+    }
     else erreurCaisse = "Compte L'Addition non configuré (LADDITION_IDENTIFIANT, LADDITION_MOT_DE_PASSE)";
   } catch (e) { erreurCaisse = (e as Error).message; }
-  const urgences = urgencesDuMatin(vente, nouvelles, norme, sansLienCaisse);
+  const urgences = urgencesDuMatin(vente, nouvelles, norme, sansLienCaisse, enMenu);
   const pistes = touchesRecentes(sansLien(cat), premieresVues(vues), 10);   // pour chercher d'où vient l'écart
-  return { noms, v, vente, cat, vues, decision, norme, urgences, pistes, sansLienCaisse, erreurCaisse };
+  return { noms, v, vente, cat, vues, decision, norme, urgences, pistes, sansLienCaisse, erreurCaisse, enMenu };
 }
 
 /** Liste de la semaine (lundi → dimanche) qui contient `jourDeLaSemaine`. */
@@ -353,7 +356,7 @@ Deno.serve(async (req) => {
       if (p.decision === "attendre") return reply({ ok: true, date: veille, attente: true });
       if (!count) await reprendreHistorique(cle, veille, p.noms);
       const norme = count ? p.norme : await normale(veille);
-      const urgences = count ? p.urgences : urgencesDuMatin(p.vente, [], norme, p.sansLienCaisse);
+      const urgences = count ? p.urgences : urgencesDuMatin(p.vente, [], norme, p.sansLienCaisse, p.enMenu);
       const envois = await envoisFaits();
       const nouvelles = aEnvoyer(urgences, new Set(envois.map(e => e.empreinte)));
       if (nouvelles.length) {
