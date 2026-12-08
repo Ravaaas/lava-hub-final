@@ -19,5 +19,8 @@ export const compareFr = (a: string, b: string): number => a.localeCompare(b, 'f
 /** Contient, pour les recherches : sans tenir compte des accents, de la casse, de œ, des tirets ni du type d'apostrophe. */
 export const contient = (texte: string, q: string): boolean => norm(texte).includes(norm(q));
 
+/** Commence par, avec les mêmes tolérances que `contient`. */
+export const commencePar = (texte: string, q: string): boolean => norm(texte).startsWith(norm(q));
+
 /** « 14:05 » → « 14h05 » (toute heure au milieu d'un texte). */
 export const heureFr = (s: string): string => s.replace(/\b(\d{1,2}):(\d{2})\b/g, '$1h$2');

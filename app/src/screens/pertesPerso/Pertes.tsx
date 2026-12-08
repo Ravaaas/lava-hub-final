@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from 'react';
-import { RAISONS, UNITES_PERTE, decaler, erreurPerte, lireQuantite, peutSupprimerPerte, produitsFrequents, produitsPerteProposes, quantiteFr, uniteProposee, type Raison, type UnitePerte } from '../../domain/pertesPerso';
+import { useEffect, useId, useMemo, useState } from 'react';
+import { RAISONS, UNITES_PERTE, chercherSuggestions, decaler, erreurPerte, lireQuantite, nomCanonique, peutSupprimerPerte, produitsFrequents, produitsPerteProposes, quantiteFr, suggestionsPerte, uniteProposee, type Raison, type UnitePerte } from '../../domain/pertesPerso';
 import { ajouterPerte, chargerPertesRecentes, chargerUsages, supprimerPerte } from '../../db/pertesPerso';
 import { useDonnees } from '../../etat/Donnees';
 import { useMoi } from '../../etat/Session';
+import { ChampSuggere } from '../../ui/ChampSuggere';
 import { Choix } from '../../ui/Choix';
 import { useConfirmer } from '../../ui/Confirmation';
 import { Icone } from '../../ui/Icone';
@@ -12,10 +13,10 @@ import { BarreJour, usePeriode } from './PertesPerso';
 /** Pertes diverses du jour : jamais verrouillées ; chacun supprime les siennes, l'admin toutes. */
 export function Pertes({ jour, setJour }: { jour: string; setJour: (d: string) => void }) {
   const { moi, admin } = useMoi();
-  const { fichesRecette } = useDonnees();
+  const { fiches, fichesRecette } = useDonnees();
   const notifier = useNotifier();
   const confirmer = useConfirmer();
-  const id = { produit: useId(), quantite: useId(), precision: useId(), liste: useId() };
+  const id = { produit: useId(), quantite: useId(), precision: useId() };
   const [produit, setProduit] = useState('');
   const [quantite, setQuantite] = useState('');
   const [unite, setUnite] = useState<UnitePerte>('kg');
@@ -37,12 +38,15 @@ export function Pertes({ jour, setJour }: { jour: string; setJour: (d: string) =
   const proposes = produitsPerteProposes(recentes, produitsFrequents(usages, (d?.produits ?? []).filter(p => p.actif)));
 
   const pertes = (d?.pertes ?? []).filter(p => p.date === jour);
-  const suggestions = [...new Set([...(d?.produits ?? []).filter(p => p.actif).map(p => p.nom), ...fichesRecette.filter(f => f.statut !== 'archive').map(f => f.nom)])];
+  // Ce qui se cherche dans « Produit ou recette » : produits du repas perso, plats hors archives et toutes les fiches techniques.
+  const produitsPerso = d?.produits;
+  const suggestions = useMemo(() => suggestionsPerte((produitsPerso ?? []).filter(p => p.actif).map(p => p.nom),
+    fichesRecette.filter(f => f.statut !== 'archive').map(f => f.nom), fiches.map(f => f.nom)), [produitsPerso, fichesRecette, fiches]);
 
-  // l'unité se remplit seule : dernière perte de ce produit, sinon produit du repas perso, sinon « portion » pour un plat
+  // l'unité se remplit seule : dernière perte de ce produit, sinon produit du repas perso, sinon « portion » pour un plat, sinon celle de la fiche technique
   const choisirProduit = (v: string) => {
     setProduit(v);
-    const u = uniteProposee(v, recentes, d?.produits ?? [], fichesRecette.map(f => f.nom));
+    const u = uniteProposee(v, recentes, d?.produits ?? [], fichesRecette.map(f => f.nom), fiches);
     if (u) setUnite(u);
   };
   const choisirRaison = (r: string) => { setRaison(r); if (r !== 'Autre') setPrecision(''); };
@@ -54,7 +58,7 @@ export function Pertes({ jour, setJour }: { jour: string; setJour: (d: string) =
     if (err || q === null) return;
     setOccupe(true);
     try {
-      const r = await ajouterPerte({ date: jour, produit, quantite: q, unite, raison: raison as Raison, precision, par: moi.prenom, email: moi.email });
+      const r = await ajouterPerte({ date: jour, produit: nomCanonique(produit, suggestions), quantite: q, unite, raison: raison as Raison, precision, par: moi.prenom, email: moi.email });
       if (!r.ok) { setMessage('Non enregistrée : ' + r.message); return; }
       notifier('Perte enregistrée', 'ok');
       setProduit(''); setQuantite(''); setRaison(''); setPrecision('');
@@ -86,8 +90,8 @@ export function Pertes({ jour, setJour }: { jour: string; setJour: (d: string) =
               ))}
             </div></div>}
           <div className="fg2"><label className="fl" htmlFor={id.produit}>Produit ou recette</label>
-            <input className="fi2" id={id.produit} list={id.liste} maxLength={80} autoComplete="off" placeholder="ex : SAUMON, SAUCE VIERGE…" value={produit} onChange={e => { choisirProduit(e.target.value); }} />
-            <datalist id={id.liste}>{suggestions.map(s => <option key={s} value={s} />)}</datalist></div>
+            <ChampSuggere id={id.produit} valeur={produit} onChange={choisirProduit} chercher={q => chercherSuggestions(suggestions, q)} maxLength={80}
+              placeholder="Cherche une fiche technique, un plat, un produit…" /></div>
           <div className="fr">
             <div className="fg2"><label className="fl" htmlFor={id.quantite}>Quantité perdue</label>
               <input className="fi2" id={id.quantite} inputMode="decimal" autoComplete="off" placeholder="0" value={quantite} onChange={e => { setQuantite(e.target.value); }} /></div>

@@ -1417,6 +1417,16 @@ scenario('Pertes en quelques touches', {}, async (a, page, base) => {
   check('un plat : en portion', await a.estActif('portion'));
   await a.remplir('Produit ou recette', 'crème');
   check('un produit du repas perso : son unité', await a.estActif('L'));
+  // recherche dans toutes les fiches techniques, sans les accents
+  await a.remplir('Produit ou recette', 'sarras');
+  check('recherche : une fiche technique proposée sous le champ', await a.attend('Fiche technique') && await a.voit('CROUSTILLANT SARRASIN'));
+  await a.remplir('Produit ou recette', 'veloute');
+  check('recherche sans accent : la fiche technique est trouvée, proposée une seule fois', await a.attend('VELOUTÉ CURRY') && await page.evaluate(() => document.querySelectorAll('[role=option]').length) === 1);
+  await a.option('VELOUTÉ CURRY');
+  check('proposition choisie : nom rempli, liste refermée', (await a.champ('Produit ou recette'))?.valeur === 'VELOUTÉ CURRY' && await page.evaluate(() => !document.querySelector('[role=option]')));
+  await a.remplir('Produit ou recette', 'ganache chocolat');
+  check('une fiche technique : unité de sa quantité nette', await a.estActif('kg'));
+  await a.remplir('Produit ou recette', 'crème');
   check('raisons en boutons, pas de précision demandée d\'office', await a.existe('DLC dépassée') && await a.existe('Retour client') && !(await a.champ('Précision')));
   await a.clic('Autre');
   check('« Autre » demande une précision', !!(await a.champ('Précision')));

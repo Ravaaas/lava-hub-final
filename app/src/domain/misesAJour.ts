@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-08",
+    titre: "Pertes : recherche dans toutes les fiches techniques",
+    desc: "Dans Pertes & Perso > Pertes, le champ « Produit ou recette » cherche maintenant dans toutes les fiches techniques, en plus des plats et des produits du repas perso. Tape quelques lettres, sans te soucier des accents : les propositions s'affichent sous le champ, avec leur type. Touche celle qui convient, ou garde ce que tu as écrit si le produit n'existe nulle part. Pour une fiche technique, l'unité se règle seule d'après sa quantité nette.",
+  },
+  {
+    date: "2026-12-08",
     titre: "Fiche de fonction : un plat adapté n'a plus son propre tableau",
     desc: "Sur la fiche de fonction d'un événement extérieur, un plat adapté écrit à la main (par exemple « Tartare de veau sans anchois » à la place du tartare) ne fait plus de tableau à part : ses portions s'ajoutent à celles du plat de base, et les totaux de chaque élément sont corrigés, sauf pour l'élément qui contient ce qu'il exclut (la mayonnaise aux anchois ne compte pas cette portion). Même résultat dans l'email du lundi.",
   },

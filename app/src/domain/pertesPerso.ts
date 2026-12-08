@@ -1,5 +1,6 @@
 // Pertes & Perso : repas du personnel (quantités utilisées par jour) et pertes diverses.
 // Règles pures, sans base ni écran (testées dans domain.test.ts).
+import { commencePar, compareFr, contient, normNom } from './texte';
 
 export const UNITES_PRODUIT = ['kg', 'L', 'pièce'] as const;
 export const UNITES_PERTE = ['kg', 'L', 'pièce', 'portion'] as const;
@@ -65,11 +66,56 @@ function uniteDejaUtilisee(nom: string, pertes: readonly { produit: string; unit
   return pertes.filter(p => p.produit === cle).at(-1)?.unite ?? null;
 }
 
-/** Unité proposée pour un produit tapé : celle de sa dernière perte, sinon celle du produit du repas perso, sinon « portion » pour un plat ; null = on ne touche pas. */
-export function uniteProposee(nom: string, pertes: readonly { produit: string; unite: UnitePerte }[], produits: readonly ProduitPerso[], plats: readonly string[]): UnitePerte | null {
+/** Unité proposée pour un produit tapé : celle de sa dernière perte, sinon celle du produit du repas perso, sinon « portion » pour un plat,
+ *  sinon celle de la quantité nette de sa fiche technique ; null = on ne touche pas. */
+export function uniteProposee(nom: string, pertes: readonly { produit: string; unite: UnitePerte }[], produits: readonly ProduitPerso[], plats: readonly string[],
+  fiches: readonly { nom: string; quantite_nette: string }[] = []): UnitePerte | null {
   const cle = nom.trim().toUpperCase();
   if (!cle) return null;
-  return uniteDejaUtilisee(cle, pertes) ?? produits.find(p => p.nom === cle)?.unite ?? (plats.some(x => x.trim().toUpperCase() === cle) ? 'portion' : null);
+  return uniteDejaUtilisee(cle, pertes) ?? produits.find(p => p.nom === cle)?.unite ?? (plats.some(x => x.trim().toUpperCase() === cle) ? 'portion' : null)
+    ?? uniteDeQuantite(fiches.find(f => f.nom.trim().toUpperCase() === cle)?.quantite_nette ?? '');
+}
+
+/** Unité d'une quantité écrite à la main : « 2 kg », « 500 g » → kg ; « 1,5 L », « 50 cl » → L ; « 30 pièces » → pièce ; « 12 portions » → portion ; sinon rien. */
+export function uniteDeQuantite(quantite: string): UnitePerte | null {
+  const t = quantite.toLowerCase();
+  if (/\d\s*(kg|g|gr)\b/.test(t)) return 'kg';
+  if (/\d\s*(l|cl|ml|litres?)\b/.test(t)) return 'L';
+  if (t.includes('portion')) return 'portion';
+  if (/pi[eè]ces?\b|\bpcs?\b|\bunit[eé]s?\b/.test(t)) return 'pièce';
+  return null;
+}
+
+export interface SuggestionPerte { nom: string; type: 'Produit' | 'Plat' | 'Fiche technique' }
+
+/** Tout ce qui se déclare perdu sans l'écrire en entier : produits du repas perso, plats (fiches recette hors archives) et **toutes** les fiches techniques.
+ *  Un même nom n'est proposé qu'une fois : produit, sinon plat, sinon fiche technique. */
+export function suggestionsPerte(produits: readonly string[], plats: readonly string[], fiches: readonly string[]): SuggestionPerte[] {
+  const vus = new Set<string>();
+  const de = (noms: readonly string[], type: SuggestionPerte['type']): SuggestionPerte[] => noms.flatMap(n => {
+    const nom = n.trim(), cle = normNom(nom);
+    if (!cle || vus.has(cle)) return [];
+    vus.add(cle);
+    return [{ nom, type }];
+  });
+  return [...de(produits, 'Produit'), ...de(plats, 'Plat'), ...de(fiches, 'Fiche technique')];
+}
+
+/** Propositions pour le texte tapé (sans accents ni casse) : celles qui commencent par lui d'abord, puis celles qui le contiennent, par ordre alphabétique.
+ *  Rien tant que rien n'est tapé, ni quand le texte est déjà la seule proposition, à la lettre près (un accent oublié la laisse proposée). */
+export function chercherSuggestions(liste: readonly SuggestionPerte[], q: string, max = 50): SuggestionPerte[] {
+  if (!q.trim()) return [];
+  const trouvees = liste.filter(s => contient(s.nom, q));
+  if (trouvees.length === 1 && trouvees[0]?.nom.toUpperCase() === q.trim().toUpperCase()) return [];
+  const rang = (s: SuggestionPerte) => (commencePar(s.nom, q) ? 0 : 1);
+  return trouvees.sort((a, b) => rang(a) - rang(b) || compareFr(a.nom, b.nom)).slice(0, max);
+}
+
+/** Nom enregistré pour une perte : celui de la proposition qui correspond au texte tapé sans les accents ni la casse (« veloute curry » → « VELOUTÉ CURRY »),
+ *  sinon le texte tel quel. */
+export function nomCanonique(q: string, liste: readonly SuggestionPerte[]): string {
+  const cle = normNom(q);
+  return liste.find(s => normNom(s.nom) === cle)?.nom ?? q.trim();
 }
 
 /** Jours avec une saisie ou un commentaire, pas encore validés, du plus ancien au plus récent. */

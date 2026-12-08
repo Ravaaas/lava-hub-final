@@ -8,7 +8,7 @@ import { alertesGroupe, alertesMenu, mangeursDe, restrictionsServies, libelleSer
 import { deplacer, zoneCadree, dejaCadree, CADRAGE_CENTRE } from './photo';
 import { contactsUniques, csvContacts, erreurGroupe, profilsAEnregistrer, profilsDepuisAnciens, resumeProfils, euros, groupesEnConflit, groupesFiltres, libelleMontant, libelleReglement, lireMontant, lireReglement, montantSaisi } from './groupes';
 import { normNom } from './texte';
-import { categorieProposee, cleProduit, erreurPerte, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, produitsFrequents, produitsPerteProposes, uniteProposee, joursAValider, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
+import { categorieProposee, chercherSuggestions, cleProduit, erreurPerte, nomCanonique, suggestionsPerte, uniteDeQuantite, produitDuNom, produitsDuCommentaire, propositionsDesCommentaires, joursSemaine, lireQuantite, lundi, parCategorie, peutSupprimerPerte, produitsFrequents, produitsPerteProposes, uniteProposee, joursAValider, quantiteFr, recapSemaine, type Perte, type ProduitPerso } from './pertesPerso';
 import { scriptPrincipal } from './version';
 import { comparer, grammageYk, libelleVersion, nbEcarts, normaliser, platsYokitup, portionDeVersion, proposerLiens, reprendreGrammages, ressemblance, trierRelies, compteRelies, versionDeReference, type RecetteYk } from './yokitup';
 import type { Fiche, FicheRecette, Groupe, Membre, Menu, Niveau, Profil, ProfilConnexion, StatutFR } from './types';
@@ -468,6 +468,27 @@ describe('pertes en quelques touches', () => {
     expect(uniteProposee('Riz', pertes, produits, [])).toBe('kg');
     expect(uniteProposee('tarte au citron', pertes, produits, ['TARTE AU CITRON'])).toBe('portion');
     expect(uniteProposee('inconnu', pertes, produits, [])).toBeNull();
+  });
+  it('unité d\'une fiche technique : celle de sa quantité nette, après les autres règles', () => {
+    const fiches = [{ nom: 'VELOUTÉ CURRY', quantite_nette: '2 kg' }, { nom: 'JUS DE VEAU', quantite_nette: '1,5 L' }, { nom: 'TUILE', quantite_nette: '30 pièces' }, { nom: 'GEL', quantite_nette: '' }, { nom: 'SAUMON', quantite_nette: '3 kg' }];
+    expect(uniteProposee('velouté curry', pertes, produits, [], fiches)).toBe('kg');
+    expect(uniteProposee('JUS DE VEAU', pertes, produits, [], fiches)).toBe('L');
+    expect(uniteProposee('tuile', pertes, produits, [], fiches)).toBe('pièce');
+    expect(uniteProposee('gel', pertes, produits, [], fiches)).toBeNull();
+    expect(uniteProposee('saumon', pertes, produits, [], fiches)).toBe('pièce');   // la dernière perte l'emporte
+    expect([uniteDeQuantite('500 g'), uniteDeQuantite('50 cl'), uniteDeQuantite('12 portions'), uniteDeQuantite('1 bac'), uniteDeQuantite('')]).toEqual(['kg', 'L', 'portion', null, null]);
+  });
+  it('recherche d\'une perte : produits, plats et toutes les fiches techniques, sans doublon, sans accents ni casse', () => {
+    const liste = suggestionsPerte(['CRÈME', 'RIZ'], ['TARTE AU CITRON', 'Crème'], ['CRÈME HERBES', 'VELOUTÉ CURRY', 'CURRY VERT', ' ', 'RIZ']);
+    expect(liste.map(s => `${s.nom}|${s.type}`)).toEqual(['CRÈME|Produit', 'RIZ|Produit', 'TARTE AU CITRON|Plat', 'CRÈME HERBES|Fiche technique', 'VELOUTÉ CURRY|Fiche technique', 'CURRY VERT|Fiche technique']);
+    expect(chercherSuggestions(liste, '')).toEqual([]);
+    expect(chercherSuggestions(liste, 'curry').map(s => s.nom)).toEqual(['CURRY VERT', 'VELOUTÉ CURRY']);   // commence par, puis contient
+    expect(chercherSuggestions(liste, 'creme').map(s => s.nom)).toEqual(['CRÈME', 'CRÈME HERBES']);
+    expect(chercherSuggestions(liste, 'veloute curry').map(s => s.nom)).toEqual(['VELOUTÉ CURRY']);   // accent oublié : toujours proposée
+    expect(chercherSuggestions(liste, 'velouté curry')).toEqual([]);   // déjà écrite en entier
+    expect(chercherSuggestions(liste, 'r', 2)).toHaveLength(2);
+    expect(nomCanonique(' veloute curry ', liste)).toBe('VELOUTÉ CURRY');
+    expect(nomCanonique(' saumon ', liste)).toBe('saumon');
   });
   it('journées à valider : saisies ou commentées, pas validées, sans doublon', () => {
     expect(joursAValider(['2026-12-02', '2026-11-30', '2026-12-02', '2026-12-03'], ['2026-12-03'])).toEqual(['2026-11-30', '2026-12-02']);
