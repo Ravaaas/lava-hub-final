@@ -323,17 +323,19 @@ Deno.serve(async (req) => {
       }
       const p = await preparerMatin(cle, date, 23);
       const deja = new Set((await envoisFaits()).map(e => e.empreinte));
+      // Comme le vrai passage : les produits déjà signalés vont en gris, pas en urgence (les autres urgences restent, pour voir l'email)
+      const urgences = p.urgences.filter(u => u.genre !== "vendu" || !deja.has(u.empreinte));
       const caisse = p.sansLienCaisse ? { sansLien: p.sansLienCaisse, dejaSignales: p.sansLienCaisse.filter(x => deja.has("vendu:" + x.id)) } : null;
-      const sujet = sujetMatin(p.urgences.length, date), html = emailMatinHtml(p.vente, p.norme, p.urgences, corps.essai === true, p.pistes, caisse);
+      const sujet = sujetMatin(urgences.length, date), html = emailMatinHtml(p.vente, p.norme, urgences, corps.essai === true, p.pistes, caisse);
       if (corps.apercu === true) {
         const hebdo = corps.hebdo === true ? (await preparerHebdo(cle, date, p.cat, p.noms)).h : null;
-        return reply({ ok: true, date, decision: p.decision, ecart: p.v ? ecartDuJour(p.v) : null, normale: p.norme, urgences: p.urgences, sujet, html,
+        return reply({ ok: true, date, decision: p.decision, ecart: p.v ? ecartDuJour(p.v) : null, normale: p.norme, urgences, sujet, html,
           caisse: p.sansLienCaisse ? { sansLien: p.sansLienCaisse.length, total: p.sansLienCaisse.reduce((t, x) => t + x.ttc, 0) } : { erreur: p.erreurCaisse },
           destinataires: to.length, ...(hebdo ? { hebdo, sujetHebdo: sujetHebdo(hebdo.semaine), htmlHebdo: emailHebdoHtml(hebdo, false) } : {}) });
       }
       if (!to.length) return reply({ ok: false, message: "Aucun destinataire (secret CONTROLE_DESTINATAIRE)" });
       const echec = await envoyer(to, "ESSAI - " + sujet, html);
-      return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: to.length, urgences: p.urgences.length });
+      return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: to.length, urgences: urgences.length });
     }
 
     // ── Passage programmé ──

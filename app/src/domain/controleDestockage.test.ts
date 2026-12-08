@@ -263,6 +263,11 @@ describe('ventes de L\'Addition', () => {
     const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
     expect(s.map(x => x.id)).toEqual(['JU0BI-1', 'UDA4A-606012']);
   });
+  it('vendus sans lien : rien pour une touche à 0 € (carafe d\'eau, message « Stop dessert » pour la cuisine)', () => {
+    const lignes = [...caisseBrute, ligneCaisse('UDA4A-606014', 'Carafe d’eau', 105, 24, 0), ligneCaisse('A710E-66101', 'Stop dessert', 1, 1, 0)];
+    const s = r.venduesSansLien(r.lireVentesCaisse(lignes), new Set(['UDA4A-51937']));
+    expect(s.map(x => x.id)).toEqual(['JU0BI-1', 'UDA4A-606012']);
+  });
   it('urgences : une par produit vendu sans lien (au lieu du montant global), une seule fois chacune', () => {
     const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
     const u = r.urgencesDuMatin(vente(), [], null, s);

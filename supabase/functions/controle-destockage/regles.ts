@@ -101,9 +101,10 @@ export function lireVentesCaisse(lignes: readonly unknown[]): VenteCaisse[] {
   }
   return [...m.values()];
 }
-/** Produits vendus dont la touche n'est reliée à aucun produit Yokitup (`reliees` : remote_id des touches reliées). */
+/** Produits vendus dont la touche n'est reliée à aucun produit Yokitup (`reliees` : remote_id des touches reliées).
+ *  Pas les touches à 0 € : carafe d'eau, messages pour la cuisine (« Stop dessert »), rien de stocké. */
 export const venduesSansLien = (ventes: readonly VenteCaisse[], reliees: ReadonlySet<string>): VenteCaisse[] =>
-  ventes.filter(v => v.quantite > 0 && !reliees.has(v.id)).sort((a, b) => b.ttc - a.ttc);
+  ventes.filter(v => v.quantite > 0 && v.ttc > 0 && !reliees.has(v.id)).sort((a, b) => b.ttc - a.ttc);
 
 // ── Urgences du matin ──
 export const SEUIL_ECART_TTC = 5;
