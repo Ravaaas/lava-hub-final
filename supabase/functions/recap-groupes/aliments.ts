@@ -148,6 +148,15 @@ const MOTS_VIDES = new Set(["de", "d", "du", "des", "le", "la", "les", "l", "au"
 export const motsAvantSans = (texte: string): string[] =>
   (norm(texte).split(/\bsans\b/)[0] ?? "").split(/[^a-z0-9]+/).filter((m) => m && !MOTS_VIDES.has(m));
 
+/**
+ * Vrai si l'un des textes contient tous les mots de ce qu'un plat adapté exclut, même séparés ou sans les petits mots :
+ * « siphon café » trouve « SIPHON CÉLERI CAFÉ », « huile d'olive » trouve « HUILE OLIVE ». Les mots doivent être dans le même texte.
+ */
+export function contientExclu(exclu: string, textes: readonly string[]): boolean {
+  const mots = norm(exclu).split(/[^a-z0-9]+/).filter((m) => m && !MOTS_VIDES.has(m));
+  return mots.length > 0 && textes.some((t) => mots.every((m) => chercherMot(m, [t]) !== undefined));
+}
+
 /** Ce qu'un régime exclut, trouvé dans les allergènes déclarés du plat, puis dans ses textes : l'aliment (par exemple « bœuf » pour un végétarien). */
 export function trouverPourRegime(regime: string, textes: readonly string[], allergenes: readonly string[] = []): { terme: string; texte: string } | undefined {
   const declare = allergenes.find((a) => ALLERGENES_REGIMES[regime]?.includes(a));

@@ -4,7 +4,7 @@
 // (app/src/domain/recapGroupes.test.ts) compare les deux sur les mêmes données : en changer une, changer l'autre.
 // Seule dépendance : la liste d'aliments `aliments.ts`, partagée avec l'app (Deno et Vitest lisent ce fichier).
 
-import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme, chercherMot, sansExclusions, motsExclus, motsAvantSans } from "./aliments.ts";
+import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme, chercherMot, sansExclusions, motsExclus, motsAvantSans, contientExclu } from "./aliments.ts";
 
 // ── Lecture prudente des colonnes (valeur inattendue = valeur vide) ──
 const texte = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
@@ -505,7 +505,7 @@ export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette
       elements: fr ? elementsResolus(fr, fiches).map(e => {
         const textes = textesElement(e, fiches);
         const g = portion === "menu" && e.element.grammageMenu ? e.element.grammageMenu : e.element.grammage;
-        const n = sommePortions(parts.filter(x => !x.sans.some(m => chercherMot(m, textes))).map(x => x.q));
+        const n = sommePortions(parts.filter(x => !x.sans.some(m => contientExclu(m, textes))).map(x => x.q));
         return { nom: e.nom, parPortion: g, total: totalElement(g, n) };
       }) : [],
     };

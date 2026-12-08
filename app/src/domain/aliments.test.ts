@@ -1,7 +1,7 @@
 // Plats à adapter : régimes (végétarien, végétalien, sans viande, sans porc, sans alcool, halal) et mots généraux écrits à la main (fromage, viande…).
 import { describe, expect, it } from 'vitest';
 import { alertesMenu, propositionsPour, restrictionsServies } from './menus';
-import { chercherMot, familleDuMot, motsAvantSans, motsExclus, sansExclusions, trouverPourRegime, trouverTerme, FAMILLES } from '../../../supabase/functions/recap-groupes/aliments';
+import { chercherMot, contientExclu, familleDuMot, motsAvantSans, motsExclus, sansExclusions, trouverPourRegime, trouverTerme, FAMILLES } from '../../../supabase/functions/recap-groupes/aliments';
 import * as srv from '../../../supabase/functions/recap-groupes/domaine';
 import type { Fiche, FicheRecette, Niveau, Profil } from './types';
 
@@ -197,6 +197,14 @@ describe('allergie écrite à la main, vinaigres, « sans » dans un plat écrit
     expect(motsAvantSans('Bœuf à l\'ail, sans tempura')).toEqual(['boeuf', 'ail']);
     expect(motsAvantSans('Sans gluten')).toEqual([]);
     expect(motsAvantSans('Sauce sansho')).toEqual(['sauce', 'sansho']);
+    // ce qu'un plat adapté exclut se retrouve même si les mots sont séparés ou si un petit mot manque, mais dans un seul texte
+    expect(contientExclu('siphon cafe', ['RISOTTO ÉPEAUTRE', 'SIPHON CÉLERI CAFÉ'])).toBe(true);
+    expect(contientExclu('huile d olive', ['HUILE OLIVE'])).toBe(true);
+    expect(contientExclu('anchois', ['MAYONNAISE GARUM ANCHOIS'])).toBe(true);
+    expect(contientExclu('noisettes', ['NOISETTE TORRÉFIÉE'])).toBe(true);
+    expect(contientExclu('siphon cafe', ['SIPHON CÉLERI', 'CAFÉ MOULU'])).toBe(false);
+    expect(contientExclu('ail', ['Caille rôtie'])).toBe(false);
+    expect(contientExclu('de', ['Jus de veau'])).toBe(false);
     const libre = (texte: string, ...allergenes: string[]) => alertesMenu([{ nom: 'P', plats: [{ texte, qte: 1 }] }], [{ nb: 1, allergenes, regimes: [] }], [], []);
     expect(libre('Magret sans vinaigre agrume', 'Vinaigre', 'Agrume')).toEqual([]);
     expect(libre('Tartare sans vinaigre, gel citron', 'Vinaigre', 'Agrume').map(a => [a.allergenes, a.indices?.['Agrume']])).toEqual([[['Agrume'], 'citron']]);

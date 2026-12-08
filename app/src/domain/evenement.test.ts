@@ -94,6 +94,21 @@ describe('fiche de fonction', () => {
     expect(srv.construireFiche(g, [], t.map(srv.lireFicheRecette), fl.map(srv.lireFiche)).emporter).toEqual(res);
   });
 
+  it('plat adapté : ce qu\'il exclut est retrouvé même si l\'élément porte un nom plus long (« sans siphon café » et SIPHON CÉLERI CAFÉ)', () => {
+    const t = [{ id: 'r', nom: 'RISOTTO ÉPEAUTRE, CHAMPIGNONS', allergenes: '', sous_recettes: [{ text: 'Épeautre', grammage: '80G' }, { id: 's', grammage: '20G' }, { text: 'Huile olive', grammage: '5G' }] }];
+    const fl = [{ id: 's', nom: 'SIPHON CÉLERI CAFÉ', ingredients: [{ nom: 'Céleri', quantite: '1', unite: 'kg' }, { nom: 'Café', quantite: '10', unite: 'g' }] }];
+    const fr2 = t.map(r => ({ id: r.id, nom: r.nom, statut: 'carte', allergenes: [], elements: r.sous_recettes.map(({ id, text, ...g }: { id?: string; text?: string; grammage: string }) => (id ? { type: 'fiche', id, ...g } : { type: 'libre', texte: text, ...g })) })) as unknown as FicheRecette[];
+    const f2 = fl.map(l => ({ ...l, categorie: '', quantite_nette: '', conditionnement: [], allergenes: [], process: [] })) as unknown as Fiche[];
+    const n2: Niveau[] = [{ nom: 'Salé 3', plats: [{ frId: 'r', qte: 22 }, { texte: 'RISOTTO SANS SIPHON CAFÉ', qte: 1 }, { texte: 'Risotto sans huile d\'olive', qte: 1 }] }];
+    const res = aEmporter(n2, fr2, f2, 24, 'carte');
+    expect(res).toHaveLength(1);
+    // épeautre pour 24, siphon pour 23 (22 + celui sans huile), huile pour 23 (22 + celui sans siphon)
+    expect(res[0]).toMatchObject({ nom: 'RISOTTO ÉPEAUTRE, CHAMPIGNONS', portions: 24, elements: [{ nom: 'Épeautre', total: '2,12 kg' }, { nom: 'SIPHON CÉLERI CAFÉ', total: '506 g' }, { nom: 'Huile olive', total: '127 g' }] });
+    const bruts = n2.map(n => ({ nom: n.nom, plats: n.plats.map(p => ('texte' in p ? { text: p.texte, qte: p.qte } : p)) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-11', pax: 24, exterieur: true, niveaux: bruts });
+    expect(srv.construireFiche(g, [], t.map(srv.lireFicheRecette), fl.map(srv.lireFiche)).emporter).toEqual(res);
+  });
+
   it('pas de salle à réserver, et plusieurs portions par personne acceptées', () => {
     const o = { id: 'o', date: '2026-12-11', heure: '12:00', salle: '', exterieur: true } as Groupe;
     expect(groupesEnConflit({ date: '2026-12-11', heure: '12:30', salle: '', exterieur: true }, [o])).toEqual([]);

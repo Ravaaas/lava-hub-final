@@ -5,7 +5,7 @@ import type { Fiche, FicheRecette, Menu, Niveau, PlatCompte, PlatEvent, Portion 
 import { estUnitaire } from './events';
 import { aPortionMenu, elementsResolus, grammageDe } from './fichesRecette';
 import { clePlat, platAffiche, platsCommandes } from './menus';
-import { chercherMot, motsAvantSans, motsExclus } from '../../../supabase/functions/recap-groupes/aliments';
+import { chercherMot, contientExclu, motsAvantSans, motsExclus } from '../../../supabase/functions/recap-groupes/aliments';
 
 const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
 /** Marge emportée : les totaux sont majorés de 10 % et toujours arrondis au-dessus (`pas` : 1 = à l'unité, 100 = au centième). */
@@ -118,7 +118,7 @@ export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette
       elements: fr ? elementsResolus(fr, fiches).map(e => {
         const textes = textesElement(e, fiches);
         const g = grammageDe(e.element, portion);
-        const n = sommePortions(parts.filter(x => !x.sans.some(m => chercherMot(m, textes))).map(x => x.q));
+        const n = sommePortions(parts.filter(x => !x.sans.some(m => contientExclu(m, textes))).map(x => x.q));
         return { nom: e.nom, parPortion: g, total: totalElement(g, n) };
       }) : [],
     };
