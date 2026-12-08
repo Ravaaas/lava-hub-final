@@ -22,7 +22,8 @@
 //   pg_cron           { auto: true } + en-tête x-cron-token (jeton de la table perso_cron), à 8 h et 11 h UTC.
 //   vérification      { apercu: true, date?: "AAAA-MM-JJ", hebdo?: true } (jeton ou admin) : renvoie sujet, html, urgences
 //                     de ce jour (la veille par défaut), et la liste de la semaine si hebdo, sans rien envoyer ni retenir.
-//   email d'essai     { essai: true, date? } : envoie l'email du matin (sujet « ESSAI - … ») sans rien retenir.
+//   email d'essai     { essai: true, date?, destinataire? } : envoie l'email du matin (sujet « ESSAI - … ») sans rien retenir ;
+//                     `destinataire` : une seule des adresses de CONTROLE_DESTINATAIRE (jamais une autre).
 //   liste de la semaine { hebdo: true } : envoie la liste de la semaine écoulée (sujet « ESSAI - … ») sans rien retenir.
 // Réponse (toujours HTTP 200) : { ok: true, ... } ou { ok: false, message }.
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
@@ -317,12 +318,16 @@ Deno.serve(async (req) => {
 
     // ── Vérification et essais : rien n'est retenu ──
     if (corps.apercu === true || corps.essai === true || (corps.hebdo === true && corps.auto !== true)) {
+      // Essai pour une seule personne : seulement une adresse déjà dans la liste, pour ne jamais écrire à quelqu'un d'autre
+      const seul = typeof corps.destinataire === "string" ? corps.destinataire.trim().toLowerCase() : "";
+      const cible = seul ? to.filter(x => x.toLowerCase() === seul) : to;
+      if (seul && !cible.length) return reply({ ok: false, message: "Adresse absente de CONTROLE_DESTINATAIRE" });
       if (corps.hebdo === true && corps.apercu !== true) {   // liste de la semaine écoulée, envoyée pour essai
         const cat = await catalogue(cle), noms = await nomsProduits(cle);
         const { h } = await preparerHebdo(cle, ajouterJours(lundi(aujourdhui), -1), cat, noms);
         if (!to.length) return reply({ ok: false, message: "Aucun destinataire (secret CONTROLE_DESTINATAIRE)" });
-        const echec = await envoyer(to, "ESSAI - " + sujetHebdo(h.semaine), emailHebdoHtml(h, true));
-        return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: to.length, semaine: h.semaine });
+        const echec = await envoyer(cible, "ESSAI - " + sujetHebdo(h.semaine), emailHebdoHtml(h, true));
+        return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: cible.length, semaine: h.semaine });
       }
       const p = await preparerMatin(cle, date, 23);
       const deja = new Set((await envoisFaits()).map(e => e.empreinte));
@@ -337,8 +342,8 @@ Deno.serve(async (req) => {
           destinataires: to.length, ...(hebdo ? { hebdo, sujetHebdo: sujetHebdo(hebdo.semaine), htmlHebdo: emailHebdoHtml(hebdo, false) } : {}) });
       }
       if (!to.length) return reply({ ok: false, message: "Aucun destinataire (secret CONTROLE_DESTINATAIRE)" });
-      const echec = await envoyer(to, "ESSAI - " + sujet, html);
-      return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: to.length, urgences: urgences.length });
+      const echec = await envoyer(cible, "ESSAI - " + sujet, html);
+      return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: cible.length, urgences: urgences.length });
     }
 
     // ── Passage programmé ──
