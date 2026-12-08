@@ -6,6 +6,8 @@ import { groupesFiltres } from '../domain/groupes';
 import { Icone, type NomIcone } from '../ui/Icone';
 import { useEchap } from '../ui/Fenetre';
 import { useNotifier } from '../ui/Notifications';
+import { GardeErreur } from '../ui/GardeErreur';
+import { contexteErreurs } from '../etat/erreurs';
 import { MotDePasse } from './MotDePasse';
 import { Journal } from './journal/Journal';
 import { FichesTechniques } from './fiches/FichesTechniques';
@@ -74,6 +76,9 @@ export function Coque() {
   // Onglet gardé mais plus permis (autre personne connectée) : Fiche Technique.
   const onglet: Onglet = onglets.some(o => o.id === ongletVoulu) ? ongletVoulu : 'fiches';
   const setOnglet = (o: Onglet) => { setOngletVoulu(o); garderOnglet(moi.email, o); };
+  // une erreur inattendue est notée au Journal avec la personne et l'onglet où elle s'est produite
+  const nomOnglet = tous.find(o => o.id === onglet)?.long ?? '';
+  useEffect(() => { contexteErreurs({ par: moi.prenom, ecran: nomOnglet }); return () => { contexteErreurs({ par: '', ecran: '' }); }; }, [moi.prenom, nomOnglet]);
   // Sur téléphone et tablette, Journal, Ratio et Config sont rangés dans « Plus » (admin).
   const dansPlus = onglets.filter(o => o.plus);
   const alertePlus = dansPlus.find(o => o.alerte)?.alerte;
@@ -115,7 +120,7 @@ export function Coque() {
           </MenuPlus>
         )}
       </nav>
-      <main><div className="tc active">{contenu[onglet]}</div></main>
+      <main><div className="tc active"><GardeErreur key={onglet}>{contenu[onglet]}</GardeErreur></div></main>
       {mdp && <MotDePasse impose={false} onAnnuler={() => { setMdp(false); }} onFini={() => { setMdp(false); notifier('Mot de passe modifié', 'ok'); }} />}
     </div>
   );

@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
 import { NouvelleVersion } from './ui/NouvelleVersion';
+import { GardeErreur } from './ui/GardeErreur';
+import { ecouterErreurs, signalerErreur } from './etat/erreurs';
 import './styles.css';
 
 // Thème clair par défaut ; sombre seulement si la personne l'a choisi (menu du profil).
@@ -14,4 +16,9 @@ if (import.meta.env.MODE === 'live') await (await import('./apercuReel')).prepar
 
 const root = document.getElementById('root');
 if (!root) throw new Error('#root absent de index.html');
-createRoot(root).render(<StrictMode><App /><NouvelleVersion /></StrictMode>);
+// Erreur inattendue : un écran avec « Recharger » au lieu d'une page blanche, et une ligne « Erreur » dans le Journal.
+ecouterErreurs();
+createRoot(root, {
+  onCaughtError: e => { signalerErreur(e, 'affichage'); },
+  onUncaughtError: e => { signalerErreur(e, 'affichage'); },
+}).render(<StrictMode><GardeErreur pleinEcran><App /></GardeErreur><NouvelleVersion /></StrictMode>);

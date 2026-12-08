@@ -8,6 +8,7 @@ export type LigneJournal =
 /** Type d'une action du journal : libellé et couleur (variable CSS). */
 export function natureAction(action: string): { libelle: string; couleur: string } {
   const a = action.toLowerCase();
+  if (a.includes('erreur')) return { libelle: 'Erreur', couleur: 'var(--danger-tx)' };
   if (a.includes('suppression')) return { libelle: 'Suppression', couleur: 'var(--danger-tx)' };
   if (a.includes('création')) return { libelle: 'Création', couleur: 'var(--ok)' };
   if (a.includes('impression')) return { libelle: 'Impression', couleur: 'var(--ink3)' };

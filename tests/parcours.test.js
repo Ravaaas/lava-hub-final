@@ -1253,6 +1253,25 @@ scenario('Journal', {}, async (a) => {
   check('« Tout » réunit les deux', await a.attend('Onglet Partages') && await a.voit('CRÈME : 400 g → 500 g'));
 });
 
+scenario('Erreur inattendue', {}, async (a, page) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  // panne simulée : l'écriture des heures échoue, le Journal ne peut plus s'afficher
+  await page.evaluate(() => { Date.prototype.toLocaleTimeString = () => { throw new Error('panne simulée'); }; });
+  await a.onglet('Journal');
+  check('un message et « Recharger » au lieu d\'une page blanche', await a.attend('Un problème est survenu') && await a.existe('Recharger'));
+  check('le reste de l\'app reste là : onglets et menu du profil', await a.existe('Fiche Technique') && await a.existe('Menu du profil'));
+  const notees = () => a.ecritures('audit_log', 'POST').filter(e => e.corps.action === "erreur de l'app");
+  await a.attendEcriture('audit_log', 'POST');
+  const e = notees()[0];
+  check('panne notée au Journal : onglet, personne, message', !!e && e.corps.fiche_nom === 'Journal' && e.corps.profil === 'Alexandre' && e.corps.detail[0] === 'Error: panne simulée' && e.corps.detail[1] === "à l'affichage", JSON.stringify(e && e.corps));
+  await a.onglet('Fiche Technique');
+  check('un autre onglet s\'ouvre normalement', await a.attend('VELOUTÉ CURRY') && !(await a.voit('Un problème est survenu')));
+  await a.onglet('Journal');
+  check('même panne : notée une seule fois', await a.attend('Un problème est survenu') && notees().length === 1);
+  await a.clic('Recharger');
+  check('« Recharger » : la page repart, le Journal s\'affiche et montre la ligne « Erreur »', await a.attend('CRÈME : 400 g → 500 g') && !(await a.voit('Un problème est survenu')) && await a.voit('panne simulée'));
+});
+
 scenario('Nouvelle version', {}, async (a, page, base) => {
   const relire = () => page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
   await relire(); await sleep(800);

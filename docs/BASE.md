@@ -36,6 +36,7 @@ Fiche groupe : date, pax, salle, menu, allergies, régimes.
 - `montant` (euros, vide si rien reçu) et `referent` (nom, imprimé) : `supabase/sql/groupes-contacts.sql`.
 
 ## Automatisations dans la base (ne pas les recoder côté app)
+- Les fonctions de déclencheur (`trg_*`) ne sont exécutables ni par `anon` ni par `authenticated` : seuls les déclencheurs les lancent (`supabase/sql/securite-menage.sql`). Une nouvelle fonction de déclencheur reçoit le même `revoke execute … from public, anon, authenticated` et un `search_path` figé.
 - Déclencheurs : allergènes des fiches recette recalculés depuis les fiches techniques liées — **jamais en baisse si un lien est cassé** (des fiches recette ont des liens vers des fiches supprimées : leurs allergènes enregistrés sont la seule trace) ; retrait des liens quand une fiche est supprimée ; `modifie_par/modifie_le`.
 - `pg_cron` : sauvegarde à 3 h (14 gardées), purge du journal > 12 mois, récaps Pertes & Perso et Groupes le lundi à 7 h UTC, lecture Yokitup chaque nuit à 4 h UTC (`pg_net`), alerte allergènes des menus toutes les 15 min.
 - Temps réel activé sur fiches, fiches recette, groupes, config, fiches allergènes imprimées.

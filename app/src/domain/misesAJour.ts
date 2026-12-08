@@ -3,6 +3,11 @@
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
     date: "2026-12-08",
+    titre: "Un message au lieu d'une page blanche",
+    desc: "Si l'app rencontre un problème inattendu, elle n'affiche plus une page blanche : un message « Un problème est survenu » propose de recharger la page, et les autres onglets restent utilisables. Rien de ce qui est enregistré n'est perdu. La panne est notée dans le Journal (ligne rouge « Erreur », avec l'onglet, la personne et l'appareil) pour pouvoir être corrigée.",
+  },
+  {
+    date: "2026-12-08",
     titre: "Pertes : recherche dans toutes les fiches techniques",
     desc: "Dans Pertes & Perso > Pertes, le champ « Produit ou recette » cherche maintenant dans toutes les fiches techniques, en plus des plats et des produits du repas perso. Tape quelques lettres, sans te soucier des accents : les propositions s'affichent sous le champ, avec leur type. Touche celle qui convient, ou garde ce que tu as écrit si le produit n'existe nulle part. Pour une fiche technique, l'unité se règle seule d'après sa quantité nette.",
   },
