@@ -131,6 +131,18 @@ export function chercherMot(mot: string, textes: readonly string[]): string | un
 /** Plat écrit à la main : ce qui suit « sans », jusqu'à la ponctuation ou « avec », n'est pas dans le plat (« Magret sans vinaigre agrume »). */
 export const sansExclusions = (texte: string): string => texte.replace(/\bsans\b(?:(?! avec\b| [-–—] )[^,;.:+/()|&])*/gi, " ");
 
+/** Ce qu'un plat écrit à la main exclut : « Tartare de veau sans anchois » → « anchois » (plusieurs : « sans oignon ni ail »). */
+export function motsExclus(texte: string): string[] {
+  const out: string[] = [];
+  for (const m of texte.matchAll(/\bsans\b((?:(?! avec\b| [-–—] )[^,;.:+/()|&])*)/gi)) {
+    for (const part of (m[1] ?? "").split(/\b(?:et|ou|ni)\b/i)) {
+      const mot = norm(part).replace(/^(?:(?:de|d|du|des|le|la|les|l|au|aux|un|une) )+/, "").trim();
+      if (mot) out.push(mot);
+    }
+  }
+  return out;
+}
+
 /** Ce qu'un régime exclut, trouvé dans les allergènes déclarés du plat, puis dans ses textes : l'aliment (par exemple « bœuf » pour un végétarien). */
 export function trouverPourRegime(regime: string, textes: readonly string[], allergenes: readonly string[] = []): { terme: string; texte: string } | undefined {
   const declare = allergenes.find((a) => ALLERGENES_REGIMES[regime]?.includes(a));

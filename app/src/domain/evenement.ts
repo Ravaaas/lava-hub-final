@@ -5,6 +5,7 @@ import type { Fiche, FicheRecette, Menu, Niveau, PlatEvent, Portion } from './ty
 import { estUnitaire } from './events';
 import { aPortionMenu, elementsResolus, grammageDe } from './fichesRecette';
 import { clePlat, platAffiche, platsCommandes } from './menus';
+import { chercherMot, motsExclus } from '../../../supabase/functions/recap-groupes/aliments';
 
 const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
 /** Marge emportée : les totaux sont majorés de 10 % et toujours arrondis au-dessus (`pas` : 1 = à l'unité, 100 = au centième). */
@@ -49,30 +50,64 @@ export interface PlatAEmporter { nom: string; portions: number | null; portionMe
 /** Un menu choisi (hors Carte du soir) se sert en portions Menu ; sur mesure ou à la carte, en portions Carte. */
 export const portionDuMenu = (menu: Pick<Menu, 'nom'> | undefined): Portion => (menu && menu.nom.trim().toLowerCase() !== 'carte du soir' ? 'menu' : 'carte');
 
-/** Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter. */
+/** Part d'un plat : nombre de portions, et ce que ces portions n'ont pas (« anchois » pour « Tartare de veau sans anchois »). */
+interface Part { q: number | null; sans: string[] }
+const sommePortions = (qs: readonly (number | null)[]): number | null => (qs.some(q => q === null) ? null : qs.reduce<number>((t, q) => t + (q ?? 0), 0));
+
+/** Où chercher un aliment dans un élément : son nom et les ingrédients de sa fiche technique (fiches liées comprises). */
+function textesElement(e: { fiche: Fiche | null; nom: string }, fiches: readonly Fiche[]): string[] {
+  const out = [e.nom];
+  const vues = new Set<string>();
+  const parcourir = (f: Fiche) => {
+    if (vues.has(f.id)) return;
+    vues.add(f.id);
+    for (const i of f.ingredients) {
+      const liee = i.ficheId ? fiches.find(x => x.id === i.ficheId) : undefined;
+      if (liee) parcourir(liee); else out.push(i.nom);
+    }
+  };
+  if (e.fiche) parcourir(e.fiche);
+  return out;
+}
+
+/**
+ * Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter.
+ * Un plat adapté écrit à la main (« Tartare de veau sans anchois », à la place du tartare) n'a pas de tableau : ses portions
+ * s'ajoutent à celles du plat de base, sauf pour les éléments qui contiennent ce qu'il exclut (la mayonnaise aux anchois).
+ */
 export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette[], fiches: readonly Fiche[], pax: number, portion: Portion): PlatAEmporter[] {
-  const plats = new Map<string, { nom: string; portions: number | null; fr: FicheRecette | undefined; event: PlatEvent | undefined }>();
+  const plats = new Map<string, { nom: string; parts: Part[]; fr: FicheRecette | undefined; event: PlatEvent | undefined }>();
+  const adaptes: { cle: string; part: Part }[] = [];
   for (const n of niveaux) {
     const servis = platsCommandes(n);
     for (const p of servis) {
       const cle = clePlat(p);
       // seul plat de son temps et sans nombre : une portion par personne
       const q = p.qte ?? (servis.length === 1 && pax > 0 ? pax : null);
+      const sans = 'texte' in p && !p.event && p.remplace !== undefined ? motsExclus(p.texte) : [];
+      if (sans.length && servis.some(b => b.remplace === undefined && clePlat(b) === p.remplace)) { adaptes.push({ cle: p.remplace ?? '', part: { q, sans } }); continue; }
       const deja = plats.get(cle);
-      if (!deja) plats.set(cle, { nom: platAffiche(p, frs, fiches).nom, portions: q, fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined, event: 'texte' in p ? p.event : undefined });
-      else deja.portions = deja.portions === null || q === null ? null : deja.portions + q;
+      if (!deja) plats.set(cle, { nom: platAffiche(p, frs, fiches).nom, parts: [{ q, sans: [] }], fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined, event: 'texte' in p ? p.event : undefined });
+      else deja.parts.push({ q, sans: [] });
     }
   }
-  return [...plats.values()].map(({ nom, portions, fr, event }) => (event ? {
-    nom, portions, fiche: true, portionMenu: false, ...(estUnitaire(event.pour) ? {} : { lot: event.pour }),
-    elements: event.elements.map(e => ({ nom: e.nom, parPortion: e.grammage, total: estUnitaire(event.pour) ? totalElement(e.grammage, portions) : '—' })),
-  } : {
-    nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && aPortionMenu(fr),
-    elements: fr ? elementsResolus(fr, fiches).map(e => {
-      const g = grammageDe(e.element, portion);
-      return { nom: e.nom, parPortion: g, total: totalElement(g, portions) };
-    }) : [],
-  }));
+  for (const a of adaptes) plats.get(a.cle)?.parts.push(a.part);
+  return [...plats.values()].map(({ nom, parts, fr, event }) => {
+    const portions = sommePortions(parts.map(x => x.q));
+    if (event) return {
+      nom, portions, fiche: true, portionMenu: false, ...(estUnitaire(event.pour) ? {} : { lot: event.pour }),
+      elements: event.elements.map(e => ({ nom: e.nom, parPortion: e.grammage, total: estUnitaire(event.pour) ? totalElement(e.grammage, portions) : '—' })),
+    };
+    return {
+      nom, portions, fiche: !!fr, portionMenu: portion === 'menu' && !!fr && aPortionMenu(fr),
+      elements: fr ? elementsResolus(fr, fiches).map(e => {
+        const textes = textesElement(e, fiches);
+        const g = grammageDe(e.element, portion);
+        const n = sommePortions(parts.filter(x => !x.sans.some(m => chercherMot(m, textes))).map(x => x.q));
+        return { nom: e.nom, parPortion: g, total: totalElement(g, n) };
+      }) : [],
+    };
+  });
 }
 
 /** « Matériel à prévoir » : une ligne par objet, puces et lignes vides retirées. */

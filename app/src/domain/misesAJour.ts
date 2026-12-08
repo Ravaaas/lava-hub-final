@@ -2,6 +2,11 @@
 // Chaque ajout visible par l'équipe reçoit une entrée ici.
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
+    date: "2026-12-08",
+    titre: "Fiche de fonction : un plat adapté n'a plus son propre tableau",
+    desc: "Sur la fiche de fonction d'un événement extérieur, un plat adapté écrit à la main (par exemple « Tartare de veau sans anchois » à la place du tartare) ne fait plus de tableau à part : ses portions s'ajoutent à celles du plat de base, et les totaux de chaque élément sont corrigés, sauf pour l'élément qui contient ce qu'il exclut (la mayonnaise aux anchois ne compte pas cette portion). Même résultat dans l'email du lundi.",
+  },
+  {
     date: "2026-12-06",
     titre: "Recettes event",
     desc: "Fiches recette a un nouvel onglet « Event » : les recettes étiquetées RECETTE EVENT dans Yokitup (Taste of Paris, Lyon…), lues chaque nuit, avec leurs ingrédients, leurs quantités et leurs allergènes calculés par Yokitup (traces comprises). Chaque recette s'ouvre en fiche et s'imprime. Dans un groupe, elles se choisissent avec les fiches recette (« Recettes event ») : leurs allergènes sont vérifiés comme ceux des autres plats, et la fiche de fonction d'un événement extérieur reprend leurs ingrédients.",

@@ -48,6 +48,20 @@ describe('fiche de fonction', () => {
     expect(lignesMateriel('- 2 plaques\n\n• 40 assiettes\n  Glacière ')).toEqual(['2 plaques', '40 assiettes', 'Glacière']);
   });
 
+  it('plat adapté « sans anchois » : pas de tableau, ses portions s\'ajoutent au plat de base sauf pour la mayonnaise aux anchois', () => {
+    const t = [{ id: 't', nom: 'TARTARE', allergenes: '', sous_recettes: [{ id: 'm', grammage: '15G' }, { text: 'Cebette', grammage: '10G' }] }];
+    const fl = [{ id: 'm', nom: 'MAYO GARUM', ingredients: [{ nom: 'Anchois', quantite: '1', unite: 'g' }] }];
+    const fr2 = t.map(r => ({ id: r.id, nom: r.nom, statut: 'carte', allergenes: [], elements: r.sous_recettes.map(({ id, text, ...g }: { id?: string; text?: string; grammage: string }) => (id ? { type: 'fiche', id, ...g } : { type: 'libre', texte: text, ...g })) })) as unknown as FicheRecette[];
+    const f2 = fl.map(l => ({ ...l, categorie: '', quantite_nette: '', conditionnement: [], allergenes: [], process: [] })) as unknown as Fiche[];
+    const n2: Niveau[] = [{ nom: 'Plat', plats: [{ frId: 't', qte: 23 }, { texte: 'Tartare de veau sans anchois', qte: 1, remplace: 't' }] }];
+    const res = aEmporter(n2, fr2, f2, 24, 'carte');
+    expect(res).toHaveLength(1);
+    expect(res[0]).toMatchObject({ nom: 'TARTARE', portions: 24, elements: [{ nom: 'MAYO GARUM', total: '380 g' }, { nom: 'Cebette', total: '264 g' }] });
+    const bruts = n2.map(n => ({ nom: n.nom, plats: n.plats.map(p => ('texte' in p ? { text: p.texte, qte: p.qte, remplace: p.remplace } : p)) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-11', pax: 24, exterieur: true, niveaux: bruts });
+    expect(srv.construireFiche(g, [], t.map(srv.lireFicheRecette), fl.map(srv.lireFiche)).emporter).toEqual(res);
+  });
+
   it('pas de salle à réserver, et plusieurs portions par personne acceptées', () => {
     const o = { id: 'o', date: '2026-12-11', heure: '12:00', salle: '', exterieur: true } as Groupe;
     expect(groupesEnConflit({ date: '2026-12-11', heure: '12:30', salle: '', exterieur: true }, [o])).toEqual([]);
