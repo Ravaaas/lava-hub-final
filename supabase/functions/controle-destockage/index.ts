@@ -270,7 +270,9 @@ async function preparerMatin(cle: string, date: string, heureUtc: number) {
   try {
     const caisse = await ventesCaisse(date);
     if (caisse) {
-      sansLienCaisse = venduesSansLien(caisse, new Set(cat.filter(t => t.relie && t.remoteId).map(t => t.remoteId)));
+      // Touches masquées (genre « masque » en base, ex. Be water) : jamais dans les emails
+      const masques = new Set((await envoisFaits()).filter(e => e.genre === "masque").map(e => e.empreinte.replace(/^vendu:/, "")));
+      sansLienCaisse = venduesSansLien(caisse, new Set(cat.filter(t => t.relie && t.remoteId).map(t => t.remoteId)), masques);
       enMenu = produitsEnMenuSeulement(caisse, cat);
     }
     else erreurCaisse = "Compte L'Addition non configuré (LADDITION_IDENTIFIANT, LADDITION_MOT_DE_PASSE)";

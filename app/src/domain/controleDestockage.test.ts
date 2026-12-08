@@ -278,6 +278,15 @@ describe('ventes de L\'Addition', () => {
     expect([...r.produitsEnMenuSeulement(aussiCarte, touches)]).toEqual([]);
     expect(r.urgencesDuMatin(vente(), [], null, []).map(x => x.genre)).toEqual(['cout']);   // sans L'Addition : inchangé
   });
+  it('vendus sans lien : rien pour une touche masquée (Be water, retirée des emails), ni dans le total', () => {
+    const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']), new Set(['UDA4A-606012']));
+    expect(s.map(x => x.id)).toEqual(['JU0BI-1']);
+  });
+  it('email du matin : pas le montant encaissé de la veille', () => {
+    const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
+    expect(texteSeul(r.emailMatinHtml(vente(), null, [], false, [], { sansLien: s, dejaSignales: [] }))).not.toMatch(/encaiss/i);
+    expect(texteSeul(r.emailMatinHtml(vente(), null, r.urgencesDuMatin(vente(), [], null), false, [], null))).not.toMatch(/encaiss/i);
+  });
   it('urgences : une par produit vendu sans lien (au lieu du montant global), une seule fois chacune', () => {
     const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
     const u = r.urgencesDuMatin(vente(), [], null, s);

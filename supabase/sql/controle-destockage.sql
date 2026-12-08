@@ -75,3 +75,8 @@ insert into public.controle_destockage_envois (empreinte, genre, titre) values
   ('vendu:UDA4A-606016', 'vendu', 'Be water plate (ignorée dans Yokitup)'),
   ('vendu:UDA4A-419925', 'vendu', 'Thé & infusions (ignorée dans Yokitup)')
 on conflict (empreinte) do nothing;
+
+-- Be water (pétillante et plate) : retirée des emails, même en gris (genre « masque », lu par la fonction). Pour la remettre :
+-- update ... set genre = 'vendu'.
+update public.controle_destockage_envois set genre = 'masque'
+ where empreinte in ('vendu:UDA4A-606012', 'vendu:UDA4A-606016');

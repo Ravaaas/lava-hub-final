@@ -103,9 +103,10 @@ export function lireVentesCaisse(lignes: readonly unknown[]): VenteCaisse[] {
   return [...m.values()];
 }
 /** Produits vendus dont la touche n'est reliée à aucun produit Yokitup (`reliees` : remote_id des touches reliées).
- *  Pas les touches à 0 € : carafe d'eau, messages pour la cuisine (« Stop dessert »), rien de stocké. */
-export const venduesSansLien = (ventes: readonly VenteCaisse[], reliees: ReadonlySet<string>): VenteCaisse[] =>
-  ventes.filter(v => v.quantite > 0 && v.ttc > 0 && !reliees.has(v.id)).sort((a, b) => b.ttc - a.ttc);
+ *  Pas les touches à 0 € : carafe d'eau, messages pour la cuisine (« Stop dessert »), rien de stocké.
+ *  Pas les touches masquées (`masques`, genre « masque » en base : Be water), retirées des emails et du total. */
+export const venduesSansLien = (ventes: readonly VenteCaisse[], reliees: ReadonlySet<string>, masques: ReadonlySet<string> = new Set()): VenteCaisse[] =>
+  ventes.filter(v => v.quantite > 0 && v.ttc > 0 && !reliees.has(v.id) && !masques.has(v.id)).sort((a, b) => b.ttc - a.ttc);
 
 /** Produits Yokitup vendus ce jour-là uniquement dans des menus (d'après L'Addition) : la caisse leur donne une part du prix
  *  du menu, la comparer à leur coût n'a pas de sens (ex. : « Salé 4 - 75 », risotto du menu dégustation, 1,15 €). */
@@ -276,13 +277,13 @@ const listeVentes = (ventes: readonly VenteCaisse[]): string =>
 function emailCaisseHtml(v: VenteJour, c: Caisse, urgences: readonly Urgence[], essai: boolean): string {
   const total = arrondi(c.sansLien.reduce((t, s) => t + s.ttc, 0));
   const tete = total > 0 ? `${montant(total)} vendus sans déstockage le ${jourFr(v.date)}` : `Tout ce qui a été vendu le ${jourFr(v.date)} est relié à Yokitup`;
-  let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC (détail des produits d'après L'Addition).</div>`;
+  let corps = `<div style="font-size:14px;color:${MUTE};margin-top:8px">Détail des produits d'après L'Addition.</div>`;
   for (const u of urgences.filter(x => x.genre !== 'ecart')) {
     corps += `<div style="margin-top:14px;font-size:15px"><b>${esc(u.titre)}</b>${u.montant !== null ? ` — ${montant(u.montant)}` : ''}</div>`
       + `<div style="font-size:13px;color:${MUTE}">${esc(u.detail)}${lien(u.lienYokitup)}</div>`;
   }
   if (c.dejaSignales.length) corps += section('Déjà signalés, toujours sans lien', listeVentes(c.dejaSignales)
-    + `<div style="font-size:13px;color:${MUTE};margin-top:4px">Normal pour une touche marquée ignorée dans Yokitup (eau, thé…).</div>`);
+    + `<div style="font-size:13px;color:${MUTE};margin-top:4px">Normal pour une touche marquée ignorée dans Yokitup (thé…).</div>`);
   return cadre('Contrôle du déstockage', tete, corps, essai);
 }
 
@@ -293,7 +294,7 @@ export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgenc
   const { ecartTtc } = ecartDuJour(v);
   const tete = estVide(v) ? `Aucune vente reçue par Yokitup le ${jourFr(v.date)}`
     : `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}${medianeEcart !== null ? ` (normale : ${montant(medianeEcart)})` : ''}`;
-  let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC. ${IGNOREES}</div>`;
+  let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">${IGNOREES}</div>`;
   if (caisse === null) corps += `<div style="font-size:13px;color:${MUTE};margin-top:6px">L'Addition n'a pas pu être lue : montant d'après Yokitup seul, sans le détail des produits.</div>`;
   if (pistes.length && urgences.some(x => x.genre === 'ecart')) {
     corps += section('Touches sans lien les plus récentes (piste pour l\'écart)',
