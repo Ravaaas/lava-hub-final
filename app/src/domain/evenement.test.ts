@@ -62,6 +62,38 @@ describe('fiche de fonction', () => {
     expect(srv.construireFiche(g, [], t.map(srv.lireFicheRecette), fl.map(srv.lireFiche)).emporter).toEqual(res);
   });
 
+  it('plat adapté écrit dans le même temps sans lien ⇄ : reconnu par son nom, sinon il garde son tableau', () => {
+    const t = [
+      { id: 't', nom: 'TARTARE DE VEAU, GARUM ANCHOIS, CACAHUÈTE', allergenes: '', sous_recettes: [{ id: 'm', grammage: '15G' }, { text: 'Cebette', grammage: '10G' }] },
+      { id: 'b', nom: 'BETTERAVE, OIGNON', allergenes: '', sous_recettes: [{ text: 'Betterave', grammage: '100G' }] },
+    ];
+    const fl = [{ id: 'm', nom: 'MAYONNAISE GARUM ANCHOIS', ingredients: [{ nom: 'Moutarde', quantite: '1', unite: 'g' }] }];
+    const fr2 = t.map(r => ({ id: r.id, nom: r.nom, statut: 'carte', allergenes: [], elements: r.sous_recettes.map(({ id, text, ...g }: { id?: string; text?: string; grammage: string }) => (id ? { type: 'fiche', id, ...g } : { type: 'libre', texte: text, ...g })) })) as unknown as FicheRecette[];
+    const f2 = fl.map(l => ({ ...l, categorie: '', quantite_nette: '', conditionnement: [], allergenes: [], process: [] })) as unknown as Fiche[];
+    const n2: Niveau[] = [
+      // comme saisi dans l'app : plat écrit à la main et relié à une personne, sans « à la place de »
+      { nom: 'Salé 2', plats: [{ frId: 't', qte: 23 }, { texte: 'TARTARE DE VEAU SANS ANCHOIS', qte: 1, pour: ['x'] }] },
+      { nom: 'Salé 3', plats: [{ texte: 'Risotto épeautre, champignons, siphon céleri café', qte: 23 }, { texte: 'RISOTTO SANS SIPHON CAFÉ', qte: 1 }] },
+      // rien d'écrit avant « sans » : le seul autre plat du temps
+      { nom: 'Dessert', plats: [{ texte: 'Baba au rhum', qte: 23 }, { texte: 'Sans alcool', qte: 1 }] },
+      // autre plat (son nom n'est pas celui du plat du temps) : il garde son tableau
+      { nom: 'Salé 4', plats: [{ frId: 'b', qte: 20 }, { texte: 'Assiette végétale sans oignon', qte: 4 }] },
+      // deux plats possibles : pas de choix au hasard
+      { nom: 'Tartes', plats: [{ texte: 'Tarte citron', qte: 10 }, { texte: 'Tarte chocolat', qte: 10 }, { texte: 'Tarte sans noisette', qte: 2 }, { texte: 'Sans gluten', qte: 2 }] },
+    ];
+    const res = aEmporter(n2, fr2, f2, 24, 'carte');
+    expect(res.map(r => [r.nom, r.portions])).toEqual([
+      ['TARTARE DE VEAU, GARUM ANCHOIS, CACAHUÈTE', 24], ['Risotto épeautre, champignons, siphon céleri café', 24], ['Baba au rhum', 24],
+      ['BETTERAVE, OIGNON', 20], ['Assiette végétale sans oignon', 4],
+      ['Tarte citron', 10], ['Tarte chocolat', 10], ['Tarte sans noisette', 2], ['Sans gluten', 2],
+    ]);
+    // la mayonnaise aux anchois n'est comptée que pour les 23 tartares servis tels quels
+    expect(res[0]?.elements).toEqual([{ nom: 'MAYONNAISE GARUM ANCHOIS', parPortion: '15G', total: '380 g' }, { nom: 'Cebette', parPortion: '10G', total: '264 g' }]);
+    const bruts = n2.map(n => ({ nom: n.nom, plats: n.plats.map(p => ('texte' in p ? { text: p.texte, qte: p.qte, pour: p.pour } : p)) }));
+    const g = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-11', pax: 24, exterieur: true, niveaux: bruts, profils: [{ id: 'x', nb: 1, allergenes: ['Anchois'], regimes: [] }] });
+    expect(srv.construireFiche(g, [], t.map(srv.lireFicheRecette), fl.map(srv.lireFiche)).emporter).toEqual(res);
+  });
+
   it('pas de salle à réserver, et plusieurs portions par personne acceptées', () => {
     const o = { id: 'o', date: '2026-12-11', heure: '12:00', salle: '', exterieur: true } as Groupe;
     expect(groupesEnConflit({ date: '2026-12-11', heure: '12:30', salle: '', exterieur: true }, [o])).toEqual([]);

@@ -1,7 +1,7 @@
 // Plats à adapter : régimes (végétarien, végétalien, sans viande, sans porc, sans alcool, halal) et mots généraux écrits à la main (fromage, viande…).
 import { describe, expect, it } from 'vitest';
 import { alertesMenu, propositionsPour, restrictionsServies } from './menus';
-import { chercherMot, familleDuMot, sansExclusions, trouverPourRegime, trouverTerme, FAMILLES } from '../../../supabase/functions/recap-groupes/aliments';
+import { chercherMot, familleDuMot, motsAvantSans, motsExclus, sansExclusions, trouverPourRegime, trouverTerme, FAMILLES } from '../../../supabase/functions/recap-groupes/aliments';
 import * as srv from '../../../supabase/functions/recap-groupes/domaine';
 import type { Fiche, FicheRecette, Niveau, Profil } from './types';
 
@@ -190,6 +190,13 @@ describe('allergie écrite à la main, vinaigres, « sans » dans un plat écrit
     expect(sansExclusions('Tartare sans vinaigre, gel citron')).toContain('gel citron');
     expect(sansExclusions('Salade sans noix avec citron')).toContain('avec citron');
     expect(sansExclusions('Sauce sansho')).toBe('Sauce sansho');
+    // plat adapté : ce qu'il exclut, et le nom du plat de base écrit avant « sans »
+    expect(motsExclus('TARTARE DE VEAU SANS ANCHOIS')).toEqual(['anchois']);
+    expect(motsExclus('Tartare sans oignon ni ail')).toEqual(['oignon', 'ail']);
+    expect(motsAvantSans('TARTARE DE VEAU SANS ANCHOIS')).toEqual(['tartare', 'veau']);
+    expect(motsAvantSans('Bœuf à l\'ail, sans tempura')).toEqual(['boeuf', 'ail']);
+    expect(motsAvantSans('Sans gluten')).toEqual([]);
+    expect(motsAvantSans('Sauce sansho')).toEqual(['sauce', 'sansho']);
     const libre = (texte: string, ...allergenes: string[]) => alertesMenu([{ nom: 'P', plats: [{ texte, qte: 1 }] }], [{ nb: 1, allergenes, regimes: [] }], [], []);
     expect(libre('Magret sans vinaigre agrume', 'Vinaigre', 'Agrume')).toEqual([]);
     expect(libre('Tartare sans vinaigre, gel citron', 'Vinaigre', 'Agrume').map(a => [a.allergenes, a.indices?.['Agrume']])).toEqual([[['Agrume'], 'citron']]);

@@ -1185,11 +1185,18 @@ scenario('Groupes événement extérieur', {}, async (a, page) => {
 scenario('Groupes événement extérieur — plat adapté sans tableau', {}, async (a, page, base) => {
   base.db.groupes.push({ id: 'g8', nom: 'Cocktail Montreuil', date: jourLocal(3), heure: '20:00', pax: 40, exterieur: true, lieu: 'Montreuil', salle: '', menu_id: null, menu_nom: null, allergenes: '', regimes: '', notes: '', profils: [],
     niveaux: [{ nom: 'Plat', plats: [{ frId: 'r1', qte: 39 }, { text: 'Cassolette sans croustillant', qte: 1, remplace: 'r1' }] }] });
+  base.db.groupes.push({ id: 'g9', nom: 'Cocktail Vincennes', date: jourLocal(4), heure: '20:00', pax: 40, exterieur: true, lieu: 'Vincennes', salle: '', menu_id: null, menu_nom: null, allergenes: '', regimes: '', notes: '', profils: [],
+    niveaux: [{ nom: 'Plat', plats: [{ frId: 'r1', qte: 39 }, { text: 'CASSOLETTE SANS CROUSTILLANT', qte: 1 }] }] });
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Groupes');
   await a.clic('Cocktail Montreuil');
   check('plat adapté : un seul tableau, portions du plat de base et de la version adaptée additionnées', await a.attend('Fiche de fonction') && await a.enOrdre(['40 × CASSOLETTE DE SAINT-JACQUES', 'VELOUTÉ CURRY', '3,52 kg']) && !(await a.voit('Cassolette sans croustillant')) && await page.evaluate(() => document.querySelectorAll('.fdoc-emporter').length) === 1, (await a.texte()).slice(0, 700));
   check('plat adapté : l\'élément exclu (croustillant) n\'est compté que pour les portions qui le contiennent', await a.voit('858 g') && !(await a.voit('880 g')));
+  // écrit à la main dans le même temps, sans « à la place de » : reconnu par le nom du plat écrit avant « sans »
+  await a.clic('Retour');
+  await a.clic('Cocktail Vincennes');
+  check('plat adapté écrit sans lien : pas de tableau vide, portions ajoutées au plat de base', await a.attend('Fiche de fonction') && await a.enOrdre(['40 × CASSOLETTE DE SAINT-JACQUES', 'VELOUTÉ CURRY', '3,52 kg']) && await a.voit('858 g') && !(await a.voit('CASSOLETTE SANS CROUSTILLANT'))
+    && await page.evaluate(() => document.querySelectorAll('.fdoc-emporter').length === 1 && document.querySelectorAll('.fdoc-vierge').length === 0), (await a.texte()).slice(0, 700));
 });
 
 scenario('Groupes — recettes event', {}, async (a) => {

@@ -1,11 +1,11 @@
 // Événement extérieur : la fiche de fonction des cuisiniers. Pour chaque plat, les éléments de sa fiche recette à emporter,
 // avec le grammage d'une portion et le total pour le nombre de portions.
 // Copiée dans supabase/functions/recap-groupes/domaine.ts (email du lundi) : en changer une, changer l'autre.
-import type { Fiche, FicheRecette, Menu, Niveau, PlatEvent, Portion } from './types';
+import type { Fiche, FicheRecette, Menu, Niveau, PlatCompte, PlatEvent, Portion } from './types';
 import { estUnitaire } from './events';
 import { aPortionMenu, elementsResolus, grammageDe } from './fichesRecette';
 import { clePlat, platAffiche, platsCommandes } from './menus';
-import { chercherMot, motsExclus } from '../../../supabase/functions/recap-groupes/aliments';
+import { chercherMot, motsAvantSans, motsExclus } from '../../../supabase/functions/recap-groupes/aliments';
 
 const nombre = (v: number): string => String(Math.round(v * 100) / 100).replace('.', ',');
 /** Marge emportée : les totaux sont majorés de 10 % et toujours arrondis au-dessus (`pas` : 1 = à l'unité, 100 = au centième). */
@@ -71,8 +71,23 @@ function textesElement(e: { fiche: Fiche | null; nom: string }, fiches: readonly
 }
 
 /**
+ * Plat servi tel quel qu'adapte un plat écrit à la main (« Tartare de veau sans anchois ») : celui qu'il remplace (lien ⇄) ; sans lien,
+ * le seul plat du même temps dont le nom contient ce qui est écrit avant « sans » (rien d'écrit avant : le seul autre plat du temps).
+ * Aucun ou plusieurs plats possibles : pas de plat de base, le plat garde son tableau.
+ */
+function platDeBase(p: PlatCompte, servis: readonly PlatCompte[], nomDe: (b: PlatCompte) => string): PlatCompte | undefined {
+  if (!('texte' in p) || p.event || !motsExclus(p.texte).length) return undefined;
+  const tels = servis.filter(b => b !== p && b.remplace === undefined);
+  if (p.remplace !== undefined) return tels.find(b => clePlat(b) === p.remplace);
+  const mots = motsAvantSans(p.texte);
+  // un autre plat « … sans … » écrit à la main n'est pas un plat de base
+  const bases = tels.filter(b => !('texte' in b && !b.event && motsExclus(b.texte).length > 0) && mots.every(m => chercherMot(m, [nomDe(b)]) !== undefined));
+  return bases.length === 1 ? bases[0] : undefined;
+}
+
+/**
  * Plats de l'événement, chacun une fois (portions additionnées s'il revient), avec ses éléments à emporter.
- * Un plat adapté écrit à la main (« Tartare de veau sans anchois », à la place du tartare) n'a pas de tableau : ses portions
+ * Un plat adapté écrit à la main (« Tartare de veau sans anchois », dans le même temps que le tartare) n'a pas de tableau : ses portions
  * s'ajoutent à celles du plat de base, sauf pour les éléments qui contiennent ce qu'il exclut (la mayonnaise aux anchois).
  */
 export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette[], fiches: readonly Fiche[], pax: number, portion: Portion): PlatAEmporter[] {
@@ -84,8 +99,8 @@ export function aEmporter(niveaux: readonly Niveau[], frs: readonly FicheRecette
       const cle = clePlat(p);
       // seul plat de son temps et sans nombre : une portion par personne
       const q = p.qte ?? (servis.length === 1 && pax > 0 ? pax : null);
-      const sans = 'texte' in p && !p.event && p.remplace !== undefined ? motsExclus(p.texte) : [];
-      if (sans.length && servis.some(b => b.remplace === undefined && clePlat(b) === p.remplace)) { adaptes.push({ cle: p.remplace ?? '', part: { q, sans } }); continue; }
+      const base = platDeBase(p, servis, b => platAffiche(b, frs, fiches).nom);
+      if (base && 'texte' in p) { adaptes.push({ cle: clePlat(base), part: { q, sans: motsExclus(p.texte) } }); continue; }
       const deja = plats.get(cle);
       if (!deja) plats.set(cle, { nom: platAffiche(p, frs, fiches).nom, parts: [{ q, sans: [] }], fr: 'frId' in p ? frs.find(f => f.id === p.frId) : undefined, event: 'texte' in p ? p.event : undefined });
       else deja.parts.push({ q, sans: [] });

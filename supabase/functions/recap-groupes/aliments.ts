@@ -143,6 +143,11 @@ export function motsExclus(texte: string): string[] {
   return out;
 }
 
+const MOTS_VIDES = new Set(["de", "d", "du", "des", "le", "la", "les", "l", "au", "aux", "a", "un", "une", "et", "en"]);
+/** Mots du nom d'un plat adapté écrits avant « sans » : « Tartare de veau sans anchois » → « tartare », « veau ». */
+export const motsAvantSans = (texte: string): string[] =>
+  (norm(texte).split(/\bsans\b/)[0] ?? "").split(/[^a-z0-9]+/).filter((m) => m && !MOTS_VIDES.has(m));
+
 /** Ce qu'un régime exclut, trouvé dans les allergènes déclarés du plat, puis dans ses textes : l'aliment (par exemple « bœuf » pour un végétarien). */
 export function trouverPourRegime(regime: string, textes: readonly string[], allergenes: readonly string[] = []): { terme: string; texte: string } | undefined {
   const declare = allergenes.find((a) => ALLERGENES_REGIMES[regime]?.includes(a));
