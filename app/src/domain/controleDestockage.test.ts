@@ -16,7 +16,7 @@ const lignesBrutes = [
 ];
 const def = <T,>(v: T | null | undefined): T => { if (v == null) throw new Error('valeur absente'); return v; };
 const vente = () => def(r.lireVente(venteBrute, lignesBrutes, noms, '2026-12-05'));
-const touche = (id: string, type: 'item' | 'combo' | 'modifier', relie: boolean, nom = 'Touche ' + id): r.Touche => ({ id, nom, type, relie, produitId: relie ? 'p-' + id : null });
+const touche = (id: string, type: 'item' | 'combo' | 'modifier', relie: boolean, nom = 'Touche ' + id): r.Touche => ({ id, nom, type, relie, produitId: relie ? 'p-' + id : null, remoteId: 'R-' + id });
 
 describe('lecture des ventes Yokitup', () => {
   it('convertit les centimes en euros et lit les lignes avec le nom du produit', () => {
@@ -71,15 +71,15 @@ describe('calculs', () => {
 describe('touches', () => {
   it('lit le catalogue : reliée = présente dans la liste mapped_only', () => {
     const t = r.lireTouches([
-      { id: 'a', type: 'item', remote_name: 'V. Boudes', product_id: 'p1' },
+      { id: 'a', type: 'item', remote_name: 'V. Boudes', remote_id: 'JU0BI-1922389', product_id: 'p1' },
       { id: 'b', type: 'item', remote_name: 'Fromage - Mariage', product_id: null },
       { id: 'c', type: 'combo', remote_name: 'Menu 49', product_id: null },
       { type: 'item', remote_name: 'sans id' }, null,
     ], new Set(['a']));
     expect(t).toEqual([
-      { id: 'a', nom: 'V. Boudes', type: 'item', relie: true, produitId: 'p1' },
-      { id: 'b', nom: 'Fromage - Mariage', type: 'item', relie: false, produitId: null },
-      { id: 'c', nom: 'Menu 49', type: 'combo', relie: false, produitId: null },
+      { id: 'a', nom: 'V. Boudes', type: 'item', relie: true, produitId: 'p1', remoteId: 'JU0BI-1922389' },
+      { id: 'b', nom: 'Fromage - Mariage', type: 'item', relie: false, produitId: null, remoteId: '' },
+      { id: 'c', nom: 'Menu 49', type: 'combo', relie: false, produitId: null, remoteId: '' },
     ]);
   });
   it('premier passage : aucune nouvelle touche signalée', () => {
@@ -236,5 +236,57 @@ describe('relecture finale', () => {
     expect(t).toContain('V. Saint-Joseph 2025');
     const sansEcart = texteSeul(r.emailMatinHtml(r.venteVide('2026-12-06'), null, [], false, [touche('d', 'item', false, 'V. Saint-Joseph 2025')]));
     expect(sansEcart).not.toContain('V. Saint-Joseph 2025');
+  });
+});
+
+// Lignes fictives à la forme du rapport « Analyse des ventes » de L'Addition (salesAnalysis/getFilteredSalesData)
+const ligneCaisse = (id_product: string, name: string, type_id: number, quantity: number, ttc: number, menu_name = '') =>
+  ({ key: id_product + '__x', id_product, name, name_wo_menu: name, menu_name, type_id, user_id: 'u1', user_name: 'Prénom Serveur',
+    aggregates: { quantity, product_amount_ivat: ttc, product_amount_evat: ttc / 1.1, offered_ivat: 0 } });
+const caisseBrute = [
+  ligneCaisse('UDA4A-606012', 'Be water pétillante', 105, 12, 36), ligneCaisse('UDA4A-606012', 'Be water pétillante', 105, 8, 24),
+  ligneCaisse('UDA4A-561824', 'Menu Embrasement', 201, 22, 1078), ligneCaisse('UDA4A-51937', 'Salé 1 - 49', 1, 22, 489.94, 'Menu Embrasement'),
+  ligneCaisse('0', 'BIEN CUIT', 302, 1, 0), ligneCaisse('JU0BI-1', 'V. Saint-Joseph 2025', 103, 3, 129.0000019), null, { name: 'sans id' },
+];
+
+describe('ventes de L\'Addition', () => {
+  it('additionne par produit, sans les menus (prix réparti dans leurs plats), les commentaires ni le nom du serveur', () => {
+    const v = r.lireVentesCaisse(caisseBrute);
+    expect(v).toEqual([
+      { id: 'UDA4A-606012', nom: 'Be water pétillante', quantite: 20, ttc: 60 },
+      { id: 'UDA4A-51937', nom: 'Salé 1 - 49', quantite: 22, ttc: 489.94 },
+      { id: 'JU0BI-1', nom: 'V. Saint-Joseph 2025', quantite: 3, ttc: 129 },
+    ]);
+    expect(JSON.stringify(v)).not.toContain('Serveur');
+  });
+  it('vendus sans lien : produits dont la touche n\'est reliée à aucun produit Yokitup, les plus chers d\'abord', () => {
+    const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
+    expect(s.map(x => x.id)).toEqual(['JU0BI-1', 'UDA4A-606012']);
+  });
+  it('urgences : une par produit vendu sans lien (au lieu du montant global), une seule fois chacune', () => {
+    const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
+    const u = r.urgencesDuMatin(vente(), [], null, s);
+    expect(u.map(x => x.empreinte)).toEqual(['vendu:JU0BI-1', 'vendu:UDA4A-606012', 'cout:' + ROULOT]);
+    expect(u[0]).toMatchObject({ genre: 'vendu', titre: 'Vendu sans déstockage : V. Saint-Joseph 2025', montant: 129 });
+    expect(espaces(u[0]?.detail ?? '')).toContain('3 vendus le 5 décembre pour 129,00 € TTC');
+    expect(r.aEnvoyer(u, new Set(['vendu:UDA4A-606012'])).map(x => x.empreinte)).not.toContain('vendu:UDA4A-606012');
+    expect(r.urgencesDuMatin(vente(), [], null, []).map(x => x.genre)).toEqual(['cout']);
+  });
+  it('email : le total et chaque produit en clair, les produits déjà signalés en gris', () => {
+    const s = r.venduesSansLien(r.lireVentesCaisse(caisseBrute), new Set(['UDA4A-51937']));
+    const u = r.aEnvoyer(r.urgencesDuMatin(vente(), [], null, s), new Set(['vendu:UDA4A-606012']));
+    const t = texteSeul(r.emailMatinHtml(vente(), null, u, false, [], { sansLien: s, dejaSignales: s.filter(x => x.id === 'UDA4A-606012') }));
+    expect(t).toContain('189,00 € vendus sans déstockage le 5 décembre');
+    expect(t).toContain('Vendu sans déstockage : V. Saint-Joseph 2025');
+    expect(t).toContain('Déjà signalés, toujours sans lien');
+    expect(t).toContain('Be water pétillante : 20 vendus, 60,00 €');
+    expect(t).not.toContain('touches marquées ignorées dans Yokitup (Yokitup ne les distingue pas)');
+    const rien = texteSeul(r.emailMatinHtml(vente(), null, [], false, [], { sansLien: [], dejaSignales: [] }));
+    expect(rien).toContain('Tout ce qui a été vendu le 5 décembre est relié à Yokitup');
+  });
+  it('L\'Addition illisible : montant d\'après Yokitup seul, et le dit', () => {
+    const t = texteSeul(r.emailMatinHtml(vente(), null, r.urgencesDuMatin(vente(), [], null), false, [], null));
+    expect(t).toContain('354,00 € vendus sans déstockage le 5 décembre');
+    expect(t).toContain('L\'Addition n\'a pas pu être lue');
   });
 });

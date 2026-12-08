@@ -9,10 +9,16 @@
 //                                          « reliée » = présente dans la même liste avec &mapped_only=true ; une touche « ignorée »
 //                                          ne se distingue pas d'une touche sans lien.
 //   /products                              noms des produits (name) : ni les lignes ni les touches ne les donnent.
+//
+// L'Addition (rapport « Activité > Analyse des ventes », relevé le 8 déc. 2026) : POST reporting-pos.laddition.com/api/
+//   salesAnalysis/getSalesData (liste des produits du jour) puis getFilteredSalesData : une ligne par produit, vendeur et
+//   semaine : id_product (= remote_id de la touche Yokitup), name, type_id (201 = menu, dont le prix est déjà réparti dans
+//   ses plats ; 302 = commentaire à la demande), aggregates.quantity, aggregates.product_amount_ivat (euros TTC).
+//   Les lignes portent aussi le nom du vendeur : jamais lu ni gardé.
 
 export type LigneVente = { produitId: string; produit: string; quantite: number; quantiteBase: number; ht: number; ttc: number; cout: number };
 export type VenteJour = { date: string; encaisseTtc: number; encaisseHt: number; enCours: boolean; lignes: LigneVente[] };
-export type Touche = { id: string; nom: string; type: 'item' | 'combo' | 'modifier'; relie: boolean; produitId: string | null };
+export type Touche = { id: string; nom: string; type: 'item' | 'combo' | 'modifier'; relie: boolean; produitId: string | null; remoteId: string };
 export type ToucheVue = { id: string; relie: boolean };
 
 type Brut = Record<string, unknown>;
@@ -45,7 +51,7 @@ export function lireTouches(brut: readonly unknown[], reliees: ReadonlySet<strin
     if (!t || !id) continue;
     const type = t.type === 'combo' || t.type === 'modifier' ? t.type : 'item';
     const produitId = texte(t.product_id) || null;
-    out.push({ id, nom: texte(t.remote_name), type, relie: reliees.has(id), produitId });
+    out.push({ id, nom: texte(t.remote_name), type, relie: reliees.has(id), produitId, remoteId: texte(t.remote_id) });
   }
   return out;
 }
@@ -78,18 +84,46 @@ export function nouvellesTouches(vues: readonly ToucheVue[], catalogue: readonly
   return catalogue.filter(t => t.type === 'item' && !t.relie && (!avant.has(t.id) || avant.get(t.id) === true));
 }
 
+// ── Ventes de L'Addition : le détail que Yokitup n'a pas (il ne reçoit que les ventes des touches reliées) ──
+export type VenteCaisse = { id: string; nom: string; quantite: number; ttc: number };
+const TYPES_HORS_STOCK = new Set([201, 302]);   // menus (prix réparti dans leurs plats), commentaires à la demande
+
+/** Ventes du jour par produit (identifiant de la caisse), sans menus, commentaires ni nom du vendeur. */
+export function lireVentesCaisse(lignes: readonly unknown[]): VenteCaisse[] {
+  const m = new Map<string, VenteCaisse>();
+  for (const brut of lignes) {
+    const l = objet(brut), a = l ? objet(l.aggregates) : null;
+    const id = l ? texte(l.id_product) : '';
+    if (!l || !a || !id || id === '0' || TYPES_HORS_STOCK.has(Number(l.type_id))) continue;
+    const prec = m.get(id);
+    const quantite = (prec?.quantite ?? 0) + nombre(a.quantity), ttc = arrondi((prec?.ttc ?? 0) + nombre(a.product_amount_ivat));
+    m.set(id, { id, nom: prec?.nom || texte(l.name_wo_menu) || texte(l.name), quantite, ttc });
+  }
+  return [...m.values()];
+}
+/** Produits vendus dont la touche n'est reliée à aucun produit Yokitup (`reliees` : remote_id des touches reliées). */
+export const venduesSansLien = (ventes: readonly VenteCaisse[], reliees: ReadonlySet<string>): VenteCaisse[] =>
+  ventes.filter(v => v.quantite > 0 && !reliees.has(v.id)).sort((a, b) => b.ttc - a.ttc);
+
 // ── Urgences du matin ──
 export const SEUIL_ECART_TTC = 5;
-export type Urgence = { genre: 'touche' | 'ecart' | 'cout'; empreinte: string; titre: string; detail: string; montant: number | null; lienYokitup: string | null };
+export type Urgence = { genre: 'touche' | 'ecart' | 'cout' | 'vendu'; empreinte: string; titre: string; detail: string; montant: number | null; lienYokitup: string | null };
 
 const PRODUIT_URL = 'https://stock.yokitup.com/products/';
 export const montant = (n: number): string => n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
 const jourFr = (date: string): string => new Date(date + 'T12:00:00Z').toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' });
 
-export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medianeEcart: number | null): Urgence[] {
+/** `sansLien` : produits vendus sans lien d'après L'Addition (une urgence chacun, une seule fois) ; null si L'Addition
+ *  n'a pas pu être lue : alors le montant global d'après Yokitup, au-delà de 5 €. */
+export function urgencesDuMatin(v: VenteJour, nouvelles: readonly Touche[], medianeEcart: number | null, sansLien: readonly VenteCaisse[] | null = null): Urgence[] {
   const out: Urgence[] = [];
   const { ecartTtc } = ecartDuJour(v);
-  if (ecartTtc > SEUIL_ECART_TTC) out.push({
+  for (const s of sansLien ?? []) out.push({
+    genre: 'vendu', empreinte: 'vendu:' + s.id, montant: s.ttc, lienYokitup: null,
+    titre: `Vendu sans déstockage : ${s.nom}`,
+    detail: `${s.quantite} vendu${s.quantite > 1 ? 's' : ''} le ${jourFr(v.date)} pour ${montant(s.ttc)} TTC : la touche de la caisse n'est reliée à aucun produit Yokitup. La relier, ou la marquer ignorée si rien n'est stocké.`,
+  });
+  if (sansLien === null && ecartTtc > SEUIL_ECART_TTC) out.push({
     genre: 'ecart', empreinte: 'ecart:' + v.date, montant: ecartTtc, lienYokitup: null,
     titre: `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}`,
     detail: `Encaissé ${montant(v.encaisseTtc)} TTC, dont ${montant(arrondi(v.encaisseTtc - ecartTtc))} sortis du stock.`
@@ -215,12 +249,34 @@ const lien = (url: string | null): string => (url ? ` <a href="${esc(url)}" styl
 export const venteVide = (date: string): VenteJour => ({ date, encaisseTtc: 0, encaisseHt: 0, enCours: false, lignes: [] });
 const estVide = (v: VenteJour): boolean => v.encaisseTtc === 0 && !v.lignes.length;
 
-/** Email du matin. `pistes` : touches sans lien les plus récentes, listées sous l'écart pour chercher la coupable. */
-export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgences: readonly Urgence[], essai: boolean, pistes: readonly Touche[] = []): string {
+export type Caisse = { sansLien: readonly VenteCaisse[]; dejaSignales: readonly VenteCaisse[] };
+const listeVentes = (ventes: readonly VenteCaisse[]): string =>
+  `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5;color:${MUTE}">${ventes.map(s =>
+    `<li>${esc(s.nom)} : ${s.quantite} vendu${s.quantite > 1 ? 's' : ''}, ${montant(s.ttc)}</li>`).join('')}</ul>`;
+
+/** Email du matin d'après L'Addition : total vendu sans lien en tête, une section par urgence, les produits déjà signalés en gris. */
+function emailCaisseHtml(v: VenteJour, c: Caisse, urgences: readonly Urgence[], essai: boolean): string {
+  const total = arrondi(c.sansLien.reduce((t, s) => t + s.ttc, 0));
+  const tete = total > 0 ? `${montant(total)} vendus sans déstockage le ${jourFr(v.date)}` : `Tout ce qui a été vendu le ${jourFr(v.date)} est relié à Yokitup`;
+  let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC (détail des produits d'après L'Addition).</div>`;
+  for (const u of urgences.filter(x => x.genre !== 'ecart')) {
+    corps += `<div style="margin-top:14px;font-size:15px"><b>${esc(u.titre)}</b>${u.montant !== null ? ` — ${montant(u.montant)}` : ''}</div>`
+      + `<div style="font-size:13px;color:${MUTE}">${esc(u.detail)}${lien(u.lienYokitup)}</div>`;
+  }
+  if (c.dejaSignales.length) corps += section('Déjà signalés, toujours sans lien', listeVentes(c.dejaSignales)
+    + `<div style="font-size:13px;color:${MUTE};margin-top:4px">Normal pour une touche marquée ignorée dans Yokitup (eau, thé…).</div>`);
+  return cadre('Contrôle du déstockage', tete, corps, essai);
+}
+
+/** Email du matin. `caisse` : détail de L'Addition (null : L'Addition n'a pas pu être lue, montant d'après Yokitup seul).
+ *  `pistes` (sans L'Addition) : touches sans lien les plus récentes, listées sous l'écart pour chercher la coupable. */
+export function emailMatinHtml(v: VenteJour, medianeEcart: number | null, urgences: readonly Urgence[], essai: boolean, pistes: readonly Touche[] = [], caisse?: Caisse | null): string {
+  if (caisse) return emailCaisseHtml(v, caisse, urgences, essai);
   const { ecartTtc } = ecartDuJour(v);
   const tete = estVide(v) ? `Aucune vente reçue par Yokitup le ${jourFr(v.date)}`
     : `${montant(ecartTtc)} vendus sans déstockage le ${jourFr(v.date)}${medianeEcart !== null ? ` (normale : ${montant(medianeEcart)})` : ''}`;
   let corps = estVide(v) ? '' : `<div style="font-size:14px;color:${MUTE};margin-top:8px">Encaissé ${montant(v.encaisseTtc)} TTC. ${IGNOREES}</div>`;
+  if (caisse === null) corps += `<div style="font-size:13px;color:${MUTE};margin-top:6px">L'Addition n'a pas pu être lue : montant d'après Yokitup seul, sans le détail des produits.</div>`;
   if (pistes.length && urgences.some(x => x.genre === 'ecart')) {
     corps += section('Touches sans lien les plus récentes (piste pour l\'écart)',
       `<ul style="margin:6px 0 0;padding-left:20px;font-size:14px;line-height:1.5">${pistes.map(t => `<li>${esc(t.nom)}</li>`).join('')}</ul>`);

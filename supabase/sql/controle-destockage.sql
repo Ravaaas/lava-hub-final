@@ -67,3 +67,11 @@ select cron.schedule('controle-destockage-rattrapage', '0 11 * * *', $cron$
     body := '{"auto": true}'::jsonb,
     timeout_milliseconds := 150000)
 $cron$);
+
+-- Touches marquées « ignorées » dans Yokitup qui se vendent chaque jour (eau, thé) : notées comme déjà signalées, pour
+-- qu'elles n'apparaissent qu'en gris dans l'email (« Déjà signalés ») et jamais en urgence. Identifiants L'Addition = remote_id.
+insert into public.controle_destockage_envois (empreinte, genre, titre) values
+  ('vendu:UDA4A-606012', 'vendu', 'Be water pétillante (ignorée dans Yokitup)'),
+  ('vendu:UDA4A-606016', 'vendu', 'Be water plate (ignorée dans Yokitup)'),
+  ('vendu:UDA4A-419925', 'vendu', 'Thé & infusions (ignorée dans Yokitup)')
+on conflict (empreinte) do nothing;

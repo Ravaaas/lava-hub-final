@@ -1,16 +1,21 @@
 // Edge Function "controle-destockage" — contrôle chaque matin que les ventes de la caisse (L'Addition, reçues par Yokitup)
 // sortent bien du stock Yokitup, et prévient par email s'il y a une urgence ; chaque lundi, liste de la semaine écoulée.
 // Lecture seule chez Yokitup : uniquement des requêtes GET (voir `lire`). Règles et emails : regles.ts (testé par l'app).
+// L'Addition (détail des produits vendus) : connexion puis consultation du rapport « Analyse des ventes » (voir `ventesCaisse`),
+// jamais d'écriture. Sans elle, l'email retombe sur le montant global d'après Yokitup.
 //
 // À déployer avec ses deux fichiers, index.ts et regles.ts : Supabase > Edge Functions > controle-destockage > « Via Editor ».
 // Laisser "Verify JWT" activé. SUPABASE_URL et SUPABASE_SERVICE_ROLE_KEY sont fournis automatiquement.
 // Secrets (Supabase > Edge Functions > Secrets) :
 //   YOKITUP_API_KEY         déjà en place (fonction « yokitup »)
 //   CONTROLE_DESTINATAIRE   adresse(s) des alertes, séparées par des virgules (collées par le propriétaire, jamais dans le dépôt)
+//   LADDITION_IDENTIFIANT, LADDITION_MOT_DE_PASSE   compte L'Addition (les mêmes que le reporting) ; facultatifs :
+//   LADDITION_ID_ETABLISSEMENT (id_company), LADDITION_ID_PARENT (compte donnant accès à plusieurs établissements)
 //   Envoi : les mêmes secrets que « recap-pertes » (GMAIL_USER et GMAIL_APP_PASSWORD, ou RESEND_API_KEY et RECAP_EXPEDITEUR).
 // Tables et horaires : supabase/sql/controle-destockage.sql.
 //
-// Urgences (email le matin, une seule fois chacune) : plus de 5 € encaissés sans déstockage la veille ; nouvelle touche de la
+// Urgences (email le matin, une seule fois chacune) : produit vendu la veille dont la touche n'est reliée à rien (d'après
+// L'Addition ; à défaut, plus de 5 € encaissés sans déstockage d'après Yokitup) ; nouvelle touche de la
 // caisse sans produit Yokitup (ou qui perd son lien) ; produit vendu seul dont le coût dépasse le prix. Le lundi : la semaine.
 //
 // Appels (POST JSON) :
@@ -24,8 +29,8 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import {
   ajouterJours, aEnvoyer, coutSuperieurPrix, decisionDuJour, ecartDuJour, emailHebdoHtml, emailMatinHtml, jourParis, lireTouches, lireVente,
-  listeHebdo, lundi, mediane, noterNonLu, nouvellesTouches, numeroSemaine, sujetHebdo, sujetMatin, toutesLesPages, touchesRecentes, urgencesDuMatin, venteVide,
-  type Touche, type Urgence, type VenteJour,
+  lireVentesCaisse, listeHebdo, lundi, mediane, venduesSansLien, noterNonLu, nouvellesTouches, numeroSemaine, sujetHebdo, sujetMatin, toutesLesPages, touchesRecentes, urgencesDuMatin, venteVide,
+  type Touche, type Urgence, type VenteCaisse, type VenteJour,
 } from "./regles.ts";
 
 const OWNER = "alexandre.ravasio@outlook.com";
@@ -103,6 +108,63 @@ async function catalogue(cle: string): Promise<Touche[]> {
     out.push(...lireTouches(await lire(cle, base), reliees));
   }
   return out;
+}
+
+// ── L'Addition : ventes du jour par produit (connexion comme le reporting, puis rapport « Analyse des ventes ») ──
+const LA_AUTH = "https://auth.laddition.com", LA_POS = "https://reporting-pos.laddition.com/api", LA_BOARD = "https://board-reporting.laddition.com/api";
+const jsonSur = async (r: Response): Promise<Record<string, unknown>> => {
+  try { const v = await r.json(); return v && typeof v === "object" && !Array.isArray(v) ? v : { result: v }; } catch { return {}; }
+};
+const jetonDe = (d: Record<string, unknown>): string => {
+  const res = d.result as Record<string, unknown> | string | undefined;
+  if (typeof res === "string" && res) return res;
+  if (res && typeof res === "object") return s(res.accessToken ?? res.token ?? res.refreshToken);
+  return s(d.accessToken ?? d.token);
+};
+/** null : compte L'Addition non configuré. Lève une erreur si L'Addition refuse ou ne répond pas. */
+async function ventesCaisse(date: string): Promise<VenteCaisse[] | null> {
+  const identifier = Deno.env.get("LADDITION_IDENTIFIANT")?.trim(), password = Deno.env.get("LADDITION_MOT_DE_PASSE");
+  if (!identifier || !password) return null;
+  const json = { "Content-Type": "application/json", Accept: "application/json" };
+  let r = await fetch(`${LA_AUTH}/v2/api/auth`, { method: "POST", headers: json, body: JSON.stringify({ identifier, password, scope: "bo-client" }) });
+  const auth = await jsonSur(r);
+  let rt = s(auth.refreshToken);
+  if (!r.ok || !rt) throw new Error(`L'Addition refuse la connexion (${r.status}) : vérifier LADDITION_IDENTIFIANT et LADDITION_MOT_DE_PASSE`);
+  // Compte « sous-utilisateur » : choisir l'établissement parent, comme l'écran log-subuser-as
+  r = await fetch(`${LA_AUTH}/v2/api/sub-user/parents`, { headers: { Authorization: `refreshToken ${rt}` } });
+  const parents = r.ok ? ((await jsonSur(r)).parentUsers as { id: unknown }[] | undefined) ?? [] : [];
+  if (parents.length) {
+    const parent = Deno.env.get("LADDITION_ID_PARENT")?.trim() || (parents.length === 1 ? s(parents[0]?.id) : "");
+    if (!parent) throw new Error("L'Addition : plusieurs établissements, préciser LADDITION_ID_PARENT");
+    r = await fetch(`${LA_AUTH}/v2/api/sub-user/log-subuser-as`, { method: "POST", headers: { ...json, Authorization: `refreshToken ${rt}` }, body: JSON.stringify({ parent_id: parent, scope: "bo-client" }) });
+    rt = jetonDe(await jsonSur(r));
+    if (!r.ok || !rt) throw new Error(`L'Addition refuse l'accès à l'établissement (${r.status})`);
+  }
+  let idCompany = Deno.env.get("LADDITION_ID_ETABLISSEMENT")?.trim() || "";
+  if (!idCompany) {
+    r = await fetch(`${LA_BOARD}/auth/accessToken?refreshToken=${encodeURIComponent(rt)}`);
+    const jb = jetonDe(await jsonSur(r));
+    r = await fetch(`${LA_BOARD}/data/company`, { headers: { "access-token": jb } });
+    const societes = ((await jsonSur(r)).result as { id: unknown; license_expired?: unknown }[] | undefined) ?? [];
+    idCompany = s(societes.find(c => !c.license_expired)?.id);
+    if (!idCompany) throw new Error("L'Addition : aucun établissement actif (préciser LADDITION_ID_ETABLISSEMENT)");
+  }
+  r = await fetch(`${LA_POS}/auth/accessToken`, { headers: { Cookie: `refreshToken=${rt}` } });
+  const jp = jetonDe(await jsonSur(r));
+  if (!jp) throw new Error(`L'Addition : jeton du rapport refusé (${r.status})`);
+  const rapport = async (chemin: string, corps: Record<string, unknown>): Promise<unknown> => {
+    const res = await fetch(`${LA_POS}/salesAnalysis/${chemin}`, { method: "POST", headers: { ...json, Authorization: `Bearer ${jp}`, "x-id-company": idCompany }, body: JSON.stringify(corps) });
+    if (!res.ok) throw new Error(`L'Addition a répondu ${res.status} sur ${chemin}`);
+    return await res.json();
+  };
+  const base = { id_company: Number(idCompany), opening_date: `${date} 00:00:00`, closing_date: `${date} 23:59:59`, sel_consolidate_by: "id_name_price_menu" };
+  const liste = await rapport("getSalesData", base) as { products?: { key?: unknown }[] };
+  const cles = (liste?.products ?? []).map(p => s(p.key)).filter(Boolean);
+  if (!cles.length) return [];
+  const lignes = await rapport("getFilteredSalesData", { ...base, sel_products: cles, sel_floors: [], sel_users: [], sel_price_categories: [], sel_taxes: [],
+    sel_timeshifts: [], sel_group_mode: "week", hour_basis: "closing", selected_option: "type_selector" });
+  if (!Array.isArray(lignes)) throw new Error("L'Addition : réponse inattendue du rapport des ventes");
+  return lireVentesCaisse(lignes);
 }
 
 async function envoyer(to: string[], sujet: string, html: string): Promise<string | null> {
@@ -202,9 +264,16 @@ async function preparerMatin(cle: string, date: string, heureUtc: number) {
   const decision = decisionDuJour(v, heureUtc);
   const vente = decision === "traiter" && v ? v : venteVide(date);
   const norme = await normale(date);
-  const urgences = urgencesDuMatin(vente, nouvelles, norme);
+  // Détail de L'Addition : produits vendus dont la touche n'est reliée à rien (null si L'Addition n'est pas lisible)
+  let erreurCaisse: string | null = null, sansLienCaisse: VenteCaisse[] | null = null;
+  try {
+    const caisse = await ventesCaisse(date);
+    if (caisse) sansLienCaisse = venduesSansLien(caisse, new Set(cat.filter(t => t.relie && t.remoteId).map(t => t.remoteId)));
+    else erreurCaisse = "Compte L'Addition non configuré (LADDITION_IDENTIFIANT, LADDITION_MOT_DE_PASSE)";
+  } catch (e) { erreurCaisse = (e as Error).message; }
+  const urgences = urgencesDuMatin(vente, nouvelles, norme, sansLienCaisse);
   const pistes = touchesRecentes(sansLien(cat), premieresVues(vues), 10);   // pour chercher d'où vient l'écart
-  return { noms, v, vente, cat, vues, decision, norme, urgences, pistes };
+  return { noms, v, vente, cat, vues, decision, norme, urgences, pistes, sansLienCaisse, erreurCaisse };
 }
 
 /** Liste de la semaine (lundi → dimanche) qui contient `jourDeLaSemaine`. */
@@ -253,10 +322,13 @@ Deno.serve(async (req) => {
         return echec ? reply({ ok: false, message: echec }) : reply({ ok: true, envoye: 1, destinataires: to.length, semaine: h.semaine });
       }
       const p = await preparerMatin(cle, date, 23);
-      const sujet = sujetMatin(p.urgences.length, date), html = emailMatinHtml(p.vente, p.norme, p.urgences, corps.essai === true, p.pistes);
+      const deja = new Set((await envoisFaits()).map(e => e.empreinte));
+      const caisse = p.sansLienCaisse ? { sansLien: p.sansLienCaisse, dejaSignales: p.sansLienCaisse.filter(x => deja.has("vendu:" + x.id)) } : null;
+      const sujet = sujetMatin(p.urgences.length, date), html = emailMatinHtml(p.vente, p.norme, p.urgences, corps.essai === true, p.pistes, caisse);
       if (corps.apercu === true) {
         const hebdo = corps.hebdo === true ? (await preparerHebdo(cle, date, p.cat, p.noms)).h : null;
         return reply({ ok: true, date, decision: p.decision, ecart: p.v ? ecartDuJour(p.v) : null, normale: p.norme, urgences: p.urgences, sujet, html,
+          caisse: p.sansLienCaisse ? { sansLien: p.sansLienCaisse.length, total: p.sansLienCaisse.reduce((t, x) => t + x.ttc, 0) } : { erreur: p.erreurCaisse },
           destinataires: to.length, ...(hebdo ? { hebdo, sujetHebdo: sujetHebdo(hebdo.semaine), htmlHebdo: emailHebdoHtml(hebdo, false) } : {}) });
       }
       if (!to.length) return reply({ ok: false, message: "Aucun destinataire (secret CONTROLE_DESTINATAIRE)" });
@@ -279,18 +351,20 @@ Deno.serve(async (req) => {
       if (p.decision === "attendre") return reply({ ok: true, date: veille, attente: true });
       if (!count) await reprendreHistorique(cle, veille, p.noms);
       const norme = count ? p.norme : await normale(veille);
-      const urgences = count ? p.urgences : urgencesDuMatin(p.vente, [], norme);
+      const urgences = count ? p.urgences : urgencesDuMatin(p.vente, [], norme, p.sansLienCaisse);
       const envois = await envoisFaits();
       const nouvelles = aEnvoyer(urgences, new Set(envois.map(e => e.empreinte)));
       if (nouvelles.length) {
-        const echec = await envoyer(to, sujetMatin(nouvelles.length, veille), emailMatinHtml(p.vente, norme, nouvelles, false, p.pistes));
+        const envoyees = new Set(nouvelles.map(u => u.empreinte));
+        const caisse = p.sansLienCaisse ? { sansLien: p.sansLienCaisse, dejaSignales: p.sansLienCaisse.filter(x => !envoyees.has("vendu:" + x.id)) } : null;
+        const echec = await envoyer(to, sujetMatin(nouvelles.length, veille), emailMatinHtml(p.vente, norme, nouvelles, false, p.pistes, caisse));
         if (echec) return reply({ ok: false, message: echec });   // rien de retenu : nouvel essai au prochain passage
         await noterEnvois(nouvelles.map(u => ({ empreinte: u.empreinte, genre: u.genre, titre: u.titre, lien: u.lienYokitup })));
       }
       await noterTouches(p.cat);
       await noterJour(veille, p.decision === "traiter" ? p.v : null, p.decision === "traiter" ? "traite" : "aucune-vente", nouvelles.length, nouvelles.length > 0);
       noteCePassage = true;
-      Object.assign(resultat, { decision: p.decision, urgences: nouvelles.length, envoye: nouvelles.length > 0 });
+      Object.assign(resultat, { decision: p.decision, urgences: nouvelles.length, envoye: nouvelles.length > 0, caisse: p.erreurCaisse ?? "lue" });
     }
     // Le lundi : liste de la semaine écoulée, une seule fois
     const cleSemaine = `hebdo:${lundi(veille).slice(0, 4)}-${String(numeroSemaine(veille)).padStart(2, "0")}`;
