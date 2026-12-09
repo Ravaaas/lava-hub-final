@@ -13,11 +13,11 @@ const jour = n => { const d = new Date(); d.setDate(d.getDate() + n); return d.t
 function donneesDeDepart() {
   return {
     membres: [
-      { email: 'alexandre.ravasio@outlook.com', prenom: 'Alexandre', nom: 'Ravasio', poste: 'Admin', equipe: 'cuisine', role: 'admin', actif: true, doit_changer_mdp: false, compte_cree: true },
-      { email: 'julie.martin@lava-hub.local', prenom: 'Julie', nom: 'Martin', poste: 'Chef de partie', equipe: 'cuisine', role: 'cuisine', actif: true, doit_changer_mdp: false, compte_cree: false },
-      { email: 'hugo.petit@lava-hub.local', prenom: 'Hugo', nom: 'Petit', poste: 'Chef', equipe: 'cuisine', role: 'cuisine', actif: true, doit_changer_mdp: false, compte_cree: true },
-      { email: 'paul.bernard@lava-hub.local', prenom: 'Paul', nom: 'Bernard', poste: "Maître d'hôtel", equipe: 'salle', role: 'salle', actif: true, doit_changer_mdp: false, compte_cree: true },
-      { email: 'lea.roux@lava-hub.local', prenom: 'Léa', nom: 'Roux', poste: 'Commis', equipe: 'salle', role: 'salle', actif: false, doit_changer_mdp: false, compte_cree: true },
+      { email: 'alexandre.ravasio@outlook.com', prenom: 'Alexandre', nom: 'Ravasio', poste: 'Admin', equipe: 'cuisine', role: 'admin', actif: true, compte_cree: true },
+      { email: 'julie.martin@lava-hub.local', prenom: 'Julie', nom: 'Martin', poste: 'Chef de partie', equipe: 'cuisine', role: 'cuisine', actif: true, compte_cree: false, code_activation: 'K7M29QXD' },
+      { email: 'hugo.petit@lava-hub.local', prenom: 'Hugo', nom: 'Petit', poste: 'Chef', equipe: 'cuisine', role: 'cuisine', actif: true, compte_cree: true },
+      { email: 'paul.bernard@lava-hub.local', prenom: 'Paul', nom: 'Bernard', poste: "Maître d'hôtel", equipe: 'salle', role: 'salle', actif: true, compte_cree: true },
+      { email: 'lea.roux@lava-hub.local', prenom: 'Léa', nom: 'Roux', poste: 'Commis', equipe: 'salle', role: 'salle', actif: false, compte_cree: true },
     ],
     fiches: [
       { id: 'f1', nom: 'VELOUTÉ CURRY', categorie: 'Sauce', quantite_nette: '2 kg', conditionnement: '["Sac sous vide — 850 g"]', allergenes: 'Lactose, Céleri', ingredients: [{ nom: 'CRÈME', quantite: '500', unite: 'g' }, { nom: 'CURRY', quantite: '10', unite: 'g' }], process: ['Chauffer la crème', 'Ajouter le curry'] },
@@ -178,16 +178,22 @@ export function creerBase(options = {}) {
     if (t === 'perso_commentaires') return { ...r, email: etat.session, nom: prenom, modifie_le: new Date().toISOString() };
     if (t === 'perso_validations') return { ...r, valide_par: prenom, valide_le: new Date().toISOString() };
     if (t === 'allergenes_imprimes') return { ...r, imprime_par: prenom, imprime_le: new Date().toISOString() };
+    if (t === 'membres') return { ...r, code_activation: r.compte_cree ? null : 'AJ2UT3ZZ' };   // déclencheur « code_activation »
     return r;
   };
-  // Déclencheur « fiche_maj » : une fiche recette prend les allergènes de ses fiches techniques liées (jamais moins si un lien est cassé)
+  // Déclencheur « fiche_maj » et fonction fr_allergenes : une fiche recette prend les allergènes de ses fiches techniques liées, de celles
+  // liées dans leurs ingrédients, et ceux cochés sur ses éléments écrits à la main (jamais moins si un lien est cassé).
   const liste = a => (Array.isArray(a) ? a.map(String) : String(a || '').split(',')).map(x => x.trim()).filter(Boolean);
   const recalculerAllergenes = ficheId => {
     for (const fr of db.fiches_recette) {
-      const ids = (fr.sous_recettes || []).map(e => (typeof e === 'string' ? e : e.id)).filter(Boolean);
-      if (!ids.includes(ficheId)) continue;
-      const liees = db.fiches.filter(f => ids.includes(f.id));
-      const tout = liees.flatMap(f => liste(f.allergenes)).concat(liees.length < ids.length ? liste(fr.allergenes) : []);
+      const elements = fr.sous_recettes || [];
+      const ids = elements.map(e => (typeof e === 'string' ? e : e.id)).filter(Boolean);
+      const liees = new Set();
+      const suivre = id => { const f = db.fiches.find(x => x.id === id); if (f && !liees.has(f)) { liees.add(f); (f.ingredients || []).forEach(i => i.ficheId && suivre(i.ficheId)); } };
+      ids.forEach(suivre);
+      if (![...liees].some(f => f.id === ficheId)) continue;
+      const casse = ids.some(id => !db.fiches.some(f => f.id === id));
+      const tout = [...liees].flatMap(f => liste(f.allergenes)).concat(elements.flatMap(e => liste(e && e.allergenes)), casse ? liste(fr.allergenes) : []);
       fr.allergenes = [...new Set(tout)].sort((x, y) => x.localeCompare(y, 'fr')).join(', ');
     }
   };
@@ -228,15 +234,15 @@ export function creerBase(options = {}) {
       if (!mb) return repondre(req, 200, { ok: false, message: 'Profil inconnu' });
       if (b.action === 'activer') {
         if (mb.compte_cree) return repondre(req, 200, { ok: false, message: 'Ce compte existe déjà' });
-        mb.compte_cree = true; mdp[b.email] = b.password;
-      } else if (b.action === 'reinitialiser') { mb.compte_cree = false; delete mdp[b.email]; }
+        if (String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '') !== mb.code_activation) return repondre(req, 200, { ok: false, message: 'Code incorrect : demande-le à un admin' });
+        mb.compte_cree = true; mb.code_activation = null; mdp[b.email] = b.password;
+      } else if (b.action === 'reinitialiser') { mb.compte_cree = false; mb.code_activation = 'NVEAU234'; delete mdp[b.email]; }
       else if (b.action === 'supprimer') db.membres = db.membres.filter(x => x.email !== b.email);
       return repondre(req, 200, { ok: true });
     }
 
     // ── Fonctions de la base ──
     if (p === '/rest/v1/rpc/profils_connexion') return repondre(req, 200, db.membres.filter(x => x.actif).map(x => ({ email: x.email, prenom: x.prenom, nom: x.nom, poste: x.poste, equipe: x.equipe, statut: x.compte_cree ? 'actif' : 'ouvert' })));
-    if (p === '/rest/v1/rpc/mdp_change') { const mb = membre(etat.session); if (mb) mb.doit_changer_mdp = false; return repondre(req, 200, null); }
     // ── Fonction « recap-pertes » (email de la semaine) ──
     if (p === '/functions/v1/recap-pertes') {
       const b = corps(req);
@@ -304,8 +310,8 @@ export function creerBase(options = {}) {
       }
       const cibles = filtre(db[t].slice());
       if (m === 'PATCH') {
-        // fiche technique dont les allergènes changent : la base recalcule les fiches recette qui l'utilisent
-        const changees = t === 'fiches' && 'allergenes' in b ? cibles.filter(r => liste(r.allergenes).join() !== liste(b.allergenes).join()).map(r => r.id) : [];
+        // fiche technique dont les allergènes ou les ingrédients (fiches liées) changent : la base recalcule les fiches recette qui l'utilisent
+        const changees = t === 'fiches' && ('allergenes' in b || 'ingredients' in b) ? cibles.map(r => r.id) : [];
         cibles.forEach(r => Object.assign(r, b));
         changees.forEach(recalculerAllergenes);
         return repondre(req, 200, cibles);

@@ -71,6 +71,7 @@ function MotDePasseConnexion({ profil, setErreur, onConnecte, onRetour }: { prof
   const premiere = profil.premiereConnexion;
   const [mdp, setMdp] = useState('');
   const [mdp2, setMdp2] = useState('');
+  const [code, setCode] = useState('');
   const [occupe, setOccupe] = useState(false);
   const champ = useRef<HTMLInputElement>(null);
   useEffect(() => { champ.current?.focus(); }, []);
@@ -78,6 +79,7 @@ function MotDePasseConnexion({ profil, setErreur, onConnecte, onRetour }: { prof
   const valider = async () => {
     if (!mdp || occupe) return;
     if (premiere) {
+      if (!code.trim()) { setErreur('Saisis le code donné par un admin'); return; }
       const e = verifierMotDePasse(mdp, mdp2);
       if (e) { setErreur(e); return; }
     }
@@ -85,7 +87,7 @@ function MotDePasseConnexion({ profil, setErreur, onConnecte, onRetour }: { prof
     setOccupe(true);
     try {
       if (premiere) {
-        const r = await fonctionEquipe({ action: 'activer', email: profil.email, password: mdp });
+        const r = await fonctionEquipe({ action: 'activer', email: profil.email, password: mdp, code });
         if (!r.ok) { setErreur(r.message); return; }
       }
       if (await seConnecter(profil.email, mdp)) await onConnecte();
@@ -98,7 +100,9 @@ function MotDePasseConnexion({ profil, setErreur, onConnecte, onRetour }: { prof
     <>
       <div className="lbox-title">{`${profil.prenom} ${profil.nom}`.trim()}</div>
       <div className="pw-field" style={{ display: 'flex', marginTop: 0 }}>
-        <input ref={champ} type="password" aria-label="Mot de passe" autoComplete={premiere ? 'new-password' : 'current-password'}
+        {premiere && <input ref={champ} type="text" aria-label="Code donné par un admin" placeholder="Code donné par un admin" autoComplete="one-time-code" autoCapitalize="characters"
+          value={code} onChange={e => { setCode(e.target.value); }} onKeyDown={surEntree} />}
+        <input ref={premiere ? undefined : champ} type="password" aria-label="Mot de passe" autoComplete={premiere ? 'new-password' : 'current-password'}
           placeholder={premiere ? `Choisis ton mot de passe (${MDP_MIN} caractères min.)` : 'Mot de passe'}
           value={mdp} onChange={e => { setMdp(e.target.value); }} onKeyDown={surEntree} />
         {premiere && <input type="password" aria-label="Répète le mot de passe" placeholder="Répète le mot de passe" autoComplete="new-password"

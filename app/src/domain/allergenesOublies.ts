@@ -37,6 +37,7 @@ const REGLES: Partial<Record<(typeof ALLERGENES)[number], Regle>> = {
   'Céleri': { termes: ['céleri'] },
   Moutarde: { termes: ['moutarde'] },
   'Sésame': { termes: ['sésame', 'tahin', 'tahini', 'gomasio', 'zaatar'] },
+  Lupin: { termes: ['lupin'] },
   Mollusque: { termes: ['huître', 'moule', 'saint jacques', 'palourde', 'bulot', 'bigorneau', 'poulpe', 'seiche', 'calamar', 'calmar', 'encornet', 'escargot'] },
 };
 

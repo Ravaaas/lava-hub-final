@@ -1,5 +1,5 @@
 // Les 14 allergènes réglementaires regroupés en 13 (liste fixe de l'app) et les régimes des groupes.
-export const ALLERGENES = ['Gluten', 'Crustacé', 'Œuf', 'Poisson', 'Arachide', 'Soja', 'Lactose', 'Fruit à coque', 'Céleri', 'Moutarde', 'Sésame', 'Sulfites', 'Mollusque'] as const;
+export const ALLERGENES = ['Gluten', 'Crustacé', 'Œuf', 'Poisson', 'Arachide', 'Soja', 'Lactose', 'Fruit à coque', 'Céleri', 'Moutarde', 'Sésame', 'Sulfites', 'Mollusque', 'Lupin'] as const;
 export const REGIMES = ['Végétarien', 'Végétalien', 'Sans viande', 'Sans porc', 'Halal', 'Casher', 'Sans alcool'] as const;
 
 /**

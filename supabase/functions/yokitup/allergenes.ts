@@ -9,7 +9,7 @@ type Ligne = Record<string, unknown>;
 const s = (v: unknown) => (typeof v === "string" ? v : v == null ? "" : String(v));
 
 /** Même liste et même ordre que ALLERGENES de l'app (app/src/domain/allergenes.ts, comparée par le test). */
-export const ALLERGENES_HUB = ["Gluten", "Crustacé", "Œuf", "Poisson", "Arachide", "Soja", "Lactose", "Fruit à coque", "Céleri", "Moutarde", "Sésame", "Sulfites", "Mollusque"];
+export const ALLERGENES_HUB = ["Gluten", "Crustacé", "Œuf", "Poisson", "Arachide", "Soja", "Lactose", "Fruit à coque", "Céleri", "Moutarde", "Sésame", "Sulfites", "Mollusque", "Lupin"];
 
 const cle = (x: string) => x.toUpperCase().replace(/Œ/g, "OE").normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .replace(/[^A-Z ]+/g, " ").replace(/\s+/g, " ").trim().split(" ").map(m => (m.length > 3 ? m.replace(/[SX]$/, "") : m)).join(" ");
@@ -17,7 +17,7 @@ const SYNONYMES = new Map(Object.entries({
   "Lait": "Lactose", "Produits laitiers": "Lactose", "Céréales contenant du gluten": "Gluten", "Blé": "Gluten",
   "Anhydride sulfureux et sulfites": "Sulfites", "Anhydride sulfureux": "Sulfites", "Cacahuète": "Arachide", "Graines de sésame": "Sésame",
 }).map(([k, v]) => [cle(k), v]));
-/** Nom Yokitup → nom du Hub (« Lait » → « Lactose », « Œufs » → « Œuf ») ; un allergène inconnu du Hub (Lupin) garde son nom. */
+/** Nom Yokitup → nom du Hub (« Lait » → « Lactose », « Œufs » → « Œuf ») ; un allergène inconnu du Hub garde son nom. */
 export function nomHub(nom: string): string {
   const k = cle(nom);
   return SYNONYMES.get(k) ?? ALLERGENES_HUB.find(a => cle(a) === k) ?? nom.trim();

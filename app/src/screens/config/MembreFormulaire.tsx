@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import type { Equipe, Membre, Role } from '../../domain/types';
-import { ROLES, identifiantPour, postesProposes } from '../../domain/equipe';
+import { ROLES, codeAffiche, identifiantPour, postesProposes } from '../../domain/equipe';
 import { ajouterMembre, fonctionEquipe, modifierMembre, retirerLigneMembre } from '../../db/equipe';
 import { useDonnees } from '../../etat/Donnees';
 import { useMoi } from '../../etat/Session';
@@ -58,7 +58,7 @@ export function MembreFormulaire({ membre: m, onFermer }: { membre: Membre | nul
     const r = await fonctionEquipe({ action: 'reinitialiser', email: m.email });
     if (!r.ok) { notifier(r.message, 'err'); return; }
     await journal('réinitialisation compte', m.prenom);
-    await fini('Compte réinitialisé — un nouveau mot de passe sera créé à la prochaine connexion');
+    await fini('Compte réinitialisé : donne-lui le nouveau code affiché dans la liste');
   };
 
   const retirer = async () => {
@@ -91,7 +91,7 @@ export function MembreFormulaire({ membre: m, onFermer }: { membre: Membre | nul
         <Choix libelle="Équipe" options={EQUIPES} valeur={equipe} onChange={setEquipe} /></div>
       <div className="fg2"><span className="fl">Droits</span>
         <Choix libelle="Droits" options={ROLES} valeur={role} onChange={setRole} desactive={moiMeme} /></div>
-      {!m && <p style={{ fontSize: '0.875rem', color: 'var(--gt)', lineHeight: 1.6 }}>Après l'ajout, la personne retrouve son profil sur l'écran de connexion et crée son mot de passe.</p>}
+      {!m && <p style={{ fontSize: '0.875rem', color: 'var(--gt)', lineHeight: 1.6 }}>Après l'ajout, un code de première connexion s'affiche dans la liste : donne-le à la personne. Elle retrouve son profil sur l'écran de connexion, saisit le code et crée son mot de passe.</p>}
       {m && !moiMeme && (
         <div className="fg2" style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
           <input type="checkbox" id={id.actif} checked={actif} onChange={e => { setActif(e.target.checked); }} style={{ width: 24, height: 24, accentColor: 'var(--accent)', flexShrink: 0 }} />
@@ -102,9 +102,9 @@ export function MembreFormulaire({ membre: m, onFermer }: { membre: Membre | nul
         <div style={{ borderTop: '1px solid var(--border)', paddingTop: '1rem', marginTop: '0.5rem' }}>
           <div className="fl" style={{ marginBottom: '0.5rem' }}>Accès</div>
           {!m.compte_cree
-            ? <div className="ph-sub">Pas encore connecté : la personne crée son mot de passe à sa première connexion.</div>
+            ? <div className="ph-sub">Pas encore connecté. Code de première connexion à lui donner : <strong style={{ color: 'var(--noir)', letterSpacing: '0.06em' }}>{m.code_activation ? codeAffiche(m.code_activation) : '—'}</strong>. La personne le saisit, puis crée son mot de passe.</div>
             : <>
-                <div className="ph-sub" style={{ marginBottom: '0.5rem' }}>Compte actif{m.doit_changer_mdp ? ' (mot de passe temporaire)' : ''}</div>
+                <div className="ph-sub" style={{ marginBottom: '0.5rem' }}>Compte actif</div>
                 <button type="button" className="btn btn-g btn-sm" onClick={() => void reinitialiser()}>Réinitialiser le mot de passe</button>
               </>}
         </div>

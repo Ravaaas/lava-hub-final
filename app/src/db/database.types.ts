@@ -89,7 +89,7 @@ export interface Database {
         role: Role;
         actif: boolean;
         compte_cree: boolean;
-        doit_changer_mdp: boolean;
+        code_activation: string | null;
       }, 'email' | 'prenom' | 'role'>;
       audit_log: Table<{
         ts: number;
@@ -126,7 +126,6 @@ export interface Database {
     Views: { [_ in never]: never };
     Functions: {
       profils_connexion: { Args: { [_ in never]: never }; Returns: { email: string; prenom: string; nom: string; poste: string; equipe: Equipe; statut: 'actif' | 'ouvert' }[] };
-      mdp_change: { Args: { [_ in never]: never }; Returns: undefined };
       sauvegarder_maintenant: { Args: { [_ in never]: never }; Returns: undefined };
     };
     Enums: { [_ in never]: never };

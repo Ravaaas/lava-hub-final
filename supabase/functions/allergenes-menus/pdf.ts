@@ -13,7 +13,7 @@ const W = 841.89, H = 595.28;            // A4 paysage
 const ML = 14 * MM, MR = W - 14 * MM;      // marges latérales
 const HAUT = H - 40 * MM;                  // marge haute de 4 cm
 const BAS = 13 * MM + 8;                   // marge basse (pied de page dans la marge)
-const COL = 10 * MM;                       // largeur d'une colonne d'allergène (le nom du plat garde ~14 cm : une ligne)
+const COL = 9.25 * MM;                     // largeur d'une colonne d'allergène (14 colonnes ; le nom du plat garde ~14 cm : une ligne)
 const XC = MR - ALLERGENES.length * COL;   // début des colonnes d'allergènes
 
 /** Nom de fichier, ex. « LAVA FICHE ALLERGENES LA CARTE.pdf ». */

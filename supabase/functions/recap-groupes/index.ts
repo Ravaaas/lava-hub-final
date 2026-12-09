@@ -14,32 +14,10 @@
 //   admin connecté                    { semaine?: "AAAA-MM-JJ" } = lundi de la semaine (par défaut la semaine en cours) : envoie maintenant.
 // Seuls les groupes validés sont envoyés (pas les brouillons) ; aucun email s'il n'y a aucun groupe cette semaine.
 // Réponse (toujours HTTP 200) : { ok: true, destinataire, groupes } ou { ok: false, message }.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { admin, callerAdmin, cors, reply } from "../_shared/acces.ts";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { addDays, construireFiche, dateLongue, heureFr, jourDeSemaine, lireEvent, lireFiche, lireFicheRecette, lireGroupe, lireMenu, lundiDe, niveauxAvecEvents } from "./domaine.ts";
 import { fichePdf, nomFiche } from "./pdf.ts";
-
-const OWNER = "alexandre.ravasio@outlook.com";
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-token",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false },
-});
-const reply = (body: unknown) =>
-  new Response(JSON.stringify(body), { headers: { ...cors, "Content-Type": "application/json" } });
-
-async function callerAdmin(req: Request): Promise<string | null> {
-  const jwt = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-  const { data: { user } } = await admin.auth.getUser(jwt);
-  const email = user?.email?.toLowerCase();
-  if (!email) return null;
-  if (email === OWNER) return email;
-  const { data: m } = await admin.from("membres").select("role,actif,doit_changer_mdp").eq("email", email).maybeSingle();
-  return m && m.actif && !m.doit_changer_mdp && m.role === "admin" ? email : null;
-}
 
 const jourParis = () => new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Paris" });
 const court = (d: string) => `${d.slice(8)}/${d.slice(5, 7)}`;

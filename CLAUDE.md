@@ -29,10 +29,10 @@ React 19 + TypeScript strict + Vite dans `app/`, données dans Supabase. Chaque 
 - La base est la source de vérité ; `supabase/sql/*.sql` sont **déjà appliqués** et rejouables.
 
 ## Comptes et sécurité
-- Un compte Auth par personne, email `prenom.nom@lava-hub.local` **fabriqué par l'app (jamais saisi ni affiché)**. Connexion : Cuisine/Salle → profil → mot de passe ; création du mot de passe par l'Edge Function `equipe`.
+- Un compte Auth par personne, email `prenom.nom@lava-hub.local` **fabriqué par l'app (jamais saisi ni affiché)**. Connexion : Cuisine/Salle → profil → mot de passe ; création du mot de passe par l'Edge Function `equipe`, **avec le code de première connexion** que l'admin lit dans Config > Équipe.
 - RLS : lecture = membre actif connecté (`mon_role()`) ; écriture = `is_admin()` (groupes : admin ou salle). L'email du propriétaire est admin de secours dans `mon_role()` et l'app. `profils_connexion()` est la seule fonction publique.
 - La clé `anon` (`app/src/lib/supabase.ts`) est publique ; **jamais de `service_role`** dans l'app ou le dépôt.
-- Edge Functions (`equipe`, `recap-pertes`, `recap-groupes`, `allergenes-menus`, `yokitup`, `controle-destockage`) : **déploiement à la main**, tous leurs fichiers ensemble ; secrets collés par le propriétaire. **Toute évolution de la fiche groupe se répercute dans `supabase/functions/recap-groupes/domaine.ts` et `pdf.ts`** (voir `docs/FONCTIONS.md`).
+- Edge Functions (`equipe`, `recap-pertes`, `recap-groupes`, `allergenes-menus`, `yokitup`, `controle-destockage`, `sauvegarde`) : **déploiement à la main**, tous leurs fichiers ensemble ; contrôle d'accès commun dans `supabase/functions/_shared/acces.ts` (le modifier = les redéployer toutes) ; secrets collés par le propriétaire. **Toute évolution de la fiche groupe se répercute dans `supabase/functions/recap-groupes/domaine.ts` et `pdf.ts`** (voir `docs/FONCTIONS.md`).
 
 ## Conventions et pièges
 - Noms de fiches techniques en MAJUSCULES. Config = Équipe / Catégories / Yokitup / Sauvegarde.

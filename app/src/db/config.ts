@@ -46,5 +46,13 @@ export async function chargerMenus(): Promise<Menu[]> {
   return tableau(objet(data?.data).items).map(lireMenu).filter(m => m.id);
 }
 
-export const enregistrerMenus = (menus: readonly Menu[]): Promise<Resultat> =>
-  prudent(async () => verifier(await supabase.from('lava_config').upsert({ id: 'menus', data: versJson({ items: menus.map(ecrireMenu) }) }).select('id')));
+/**
+ * Tous les menus tiennent dans une seule ligne : elle est relue juste avant d'écrire et seul le changement demandé y est appliqué,
+ * pour ne pas effacer ce qu'un autre admin a enregistré pendant qu'un formulaire restait ouvert.
+ */
+// raccourci: lecture puis écriture en deux appels (quelques millisecondes d'écart), à passer en fonction SQL si deux admins enregistrent encore au même instant
+export const modifierMenus = (changer: (menus: Menu[]) => readonly Menu[]): Promise<Resultat> =>
+  prudent(async () => {
+    const menus = changer(await chargerMenus());
+    return verifier(await supabase.from('lava_config').upsert({ id: 'menus', data: versJson({ items: menus.map(ecrireMenu) }) }).select('id'));
+  });

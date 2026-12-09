@@ -54,11 +54,13 @@ export function postesProposes(equipe: Equipe, actuel: string): string[] {
   return l;
 }
 
+/** Code de première connexion tel qu'on le lit et le dicte : « K7M29QXD » → « K7M2-9QXD ». */
+export const codeAffiche = (code: string): string => `${code.slice(0, 4)}-${code.slice(4)}`;
+
 /** État affiché d'un membre dans la liste de l'équipe. */
 export function etatMembre(m: Membre): string {
   if (!m.actif) return 'Désactivé';
-  if (m.doit_changer_mdp) return 'Mot de passe temporaire';
-  if (!m.compte_cree) return 'Pas encore connecté';
+  if (!m.compte_cree) return m.code_activation ? `Pas encore connecté · code ${codeAffiche(m.code_activation)}` : 'Pas encore connecté';
   return '';
 }
 

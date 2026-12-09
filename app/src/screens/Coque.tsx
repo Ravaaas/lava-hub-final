@@ -121,7 +121,7 @@ export function Coque() {
         )}
       </nav>
       <main><div className="tc active"><GardeErreur key={onglet}>{contenu[onglet]}</GardeErreur></div></main>
-      {mdp && <MotDePasse impose={false} onAnnuler={() => { setMdp(false); }} onFini={() => { setMdp(false); notifier('Mot de passe modifié', 'ok'); }} />}
+      {mdp && <MotDePasse onAnnuler={() => { setMdp(false); }} onFini={() => { setMdp(false); notifier('Mot de passe modifié', 'ok'); }} />}
     </div>
   );
 }

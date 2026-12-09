@@ -8,8 +8,8 @@ const texte = (v: unknown): string => (typeof v === "string" ? v : typeof v === 
 const tableau = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 const objet = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
-/** Les 14 allergènes réglementaires regroupés en 13 (même liste que l'app) : une colonne chacun. */
-export const ALLERGENES = ["Gluten", "Crustacé", "Œuf", "Poisson", "Arachide", "Soja", "Lactose", "Fruit à coque", "Céleri", "Moutarde", "Sésame", "Sulfites", "Mollusque"];
+/** Les 14 allergènes réglementaires (même liste que l'app) : une colonne chacun. */
+export const ALLERGENES = ["Gluten", "Crustacé", "Œuf", "Poisson", "Arachide", "Soja", "Lactose", "Fruit à coque", "Céleri", "Moutarde", "Sésame", "Sulfites", "Mollusque", "Lupin"];
 
 /** « Gluten, Lactose » ou ["Gluten","Lactose"] : les deux formats existent en base. */
 export function listeAllergenes(v: unknown): string[] {

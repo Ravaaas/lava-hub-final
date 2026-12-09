@@ -20,11 +20,8 @@ export async function seDeconnecter(): Promise<void> {
   try { await supabase.auth.signOut(); } catch { /* déjà déconnecté ou hors ligne : l'écran revient quand même à l'accueil */ }
 }
 
-/** Change le mot de passe puis lève le marquage « mot de passe temporaire » dans la base. */
 export const changerMotDePasse = (motDePasse: string): Promise<Resultat> =>
   prudent(async () => {
     const { error } = await supabase.auth.updateUser({ password: motDePasse });
-    if (error) return { ok: false, message: error.message };
-    await supabase.rpc('mdp_change');
-    return OK;
+    return error ? { ok: false, message: error.message } : OK;
   });

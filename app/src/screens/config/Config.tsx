@@ -43,7 +43,7 @@ function Equipe() {
   return (
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '1rem', flexWrap: 'wrap', marginBottom: '1.25rem' }}>
-        <p className="ph-sub" style={{ maxWidth: 520, lineHeight: 1.6 }}>Classés par nom. La personne crée elle-même son mot de passe à sa première connexion. Clique sur une ligne pour modifier, couper l'accès ou réinitialiser.</p>
+        <p className="ph-sub" style={{ maxWidth: 520, lineHeight: 1.6 }}>Classés par nom. À sa première connexion, la personne saisit le code affiché à côté de son nom (donne-le-lui), puis crée son mot de passe. Clique sur une ligne pour modifier, couper l'accès ou réinitialiser.</p>
         <button type="button" className="btn btn-p btn-sm" onClick={() => { setEdition({ membre: null }); }}><Icone nom="plus" />Ajouter un membre</button>
       </div>
       {!membres.length && <div className="ci-label" style={{ color: 'var(--gt)' }}>Aucun membre.</div>}
@@ -181,7 +181,7 @@ function Sauvegardes() {
           <span>Sauvegardes automatiques (chaque nuit)</span>
           <button type="button" className="btn btn-o btn-sm" onClick={() => void maintenant()}>Sauvegarder maintenant</button>
         </div>
-        <p className="ph-sub" style={{ marginBottom: '0.75rem' }}>Les 14 dernières, sans les photos. Pour restaurer une fiche supprimée par erreur, télécharge la sauvegarde et demande-moi de la remettre.</p>
+        <p className="ph-sub" style={{ marginBottom: '0.75rem' }}>Les 14 dernières, sans les photos. Chaque lundi matin, une copie avec les photos part par email à l'admin. Pour restaurer une fiche supprimée par erreur, télécharge la sauvegarde et demande-moi de la remettre.</p>
         <div className="cl">
           {liste === null && <div className="spinner" />}
           {liste === 'indisponible' && <div className="ci-label" style={{ color: 'var(--gt)' }}>Sauvegardes indisponibles pour le moment.</div>}

@@ -43,9 +43,9 @@ export const retirerLigneMembre = (email: string): Promise<Resultat> =>
 
 /**
  * Edge Function « equipe » (clé service_role côté serveur uniquement) :
- * activer (premier mot de passe), reinitialiser, supprimer (compte de connexion + ligne).
+ * activer (premier mot de passe, avec le code donné par un admin), reinitialiser, supprimer (compte de connexion + ligne).
  */
-export async function fonctionEquipe(corps: { action: 'activer'; email: string; password: string } | { action: 'reinitialiser' | 'supprimer'; email: string }): Promise<Resultat> {
+export async function fonctionEquipe(corps: { action: 'activer'; email: string; password: string; code: string } | { action: 'reinitialiser' | 'supprimer'; email: string }): Promise<Resultat> {
   try {
     const res: { data: { ok: boolean; message?: string } | null; error: unknown } = await supabase.functions.invoke<{ ok: boolean; message?: string }>('equipe', { body: corps });
     const data = res.data;

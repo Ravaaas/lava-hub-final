@@ -31,6 +31,10 @@ describe('lecture des données de la base', () => {
     expect(lireElement({ id: 'f3', grammage: '90G', grammage_menu: '60G' })).toEqual({ type: 'fiche', id: 'f3', grammage: '90G', grammageMenu: '60G' });
     expect(ecrireElement({ type: 'fiche', id: 'f3', grammage: '90G', grammageMenu: '60G' })).toEqual({ id: 'f3', grammage: '90G', grammage_menu: '60G' });
     expect(ecrireElement({ type: 'libre', texte: 'Herbes', grammage: '2G' })).toEqual({ text: 'Herbes', grammage: '2G' });
+    // allergènes cochés sur un élément écrit à la main : gardés tels quels, absents s'il n'y en a pas
+    expect(lireElement({ text: 'Lieu jaune', grammage: '90G', allergenes: ['Poisson'] })).toEqual({ type: 'libre', texte: 'Lieu jaune', grammage: '90G', allergenes: ['Poisson'] });
+    expect(ecrireElement({ type: 'libre', texte: 'Lieu jaune', grammage: '90G', allergenes: ['Poisson'] })).toEqual({ text: 'Lieu jaune', grammage: '90G', allergenes: ['Poisson'] });
+    expect(ecrireElement({ type: 'libre', texte: 'Herbes', grammage: '', allergenes: [] })).toEqual({ text: 'Herbes', grammage: '' });
   });
   it('ancien menu (liste plate de plats) : un seul temps sans nom', () => {
     expect(lireMenu({ id: 'm', nom: 'Vieux', plats: [{ frId: 'r1' }, { text: 'Café' }, {}] }))

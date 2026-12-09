@@ -1,6 +1,8 @@
 import { useEffect, useId, useState } from 'react';
 import type { Element, FicheRecette, StatutFR } from '../../domain/types';
 import { STATUTS, aPortionMenu, allergenesDesElements, avecGrammage, diffFicheRecette } from '../../domain/fichesRecette';
+import { ALLERGENES } from '../../domain/allergenes';
+import { oublisFicheRecette } from '../../domain/allergenesOublies';
 import { contient } from '../../domain/texte';
 import { nomSurFiche } from '../../domain/allergenesMenus';
 import { creerFicheRecette, modifierFicheRecette } from '../../db/fichesRecette';
@@ -11,6 +13,8 @@ import { useNotifier } from '../../ui/Notifications';
 import { useReordonner } from '../../ui/useReordonner';
 import { Cadreur } from './Cadreur';
 import { Choix } from '../../ui/Choix';
+import { AlerteOublis } from '../../ui/AlerteOublis';
+import { Puces } from '../../ui/Puces';
 
 type Ligne = Element & { cle: number };
 let compteur = 0;
@@ -28,6 +32,8 @@ export function FRFormulaire({ fr, statutParDefaut, onFermer }: { fr: FicheRecet
   const [recherche, setRecherche] = useState('');
   const [libre, setLibre] = useState('');
   const [occupe, setOccupe] = useState(false);
+  // Élément écrit à la main dont les allergènes sont en cours de choix (un seul ouvert à la fois).
+  const [ouvert, setOuvert] = useState<number | null>(null);
   // Photo existante : il faut l'avoir chargée avant d'enregistrer, sinon elle serait effacée.
   const photoEnBase = fr ? photo(fr.id) : null;
   const [nouvellePhoto, setNouvellePhoto] = useState<string | null | undefined>(undefined);
@@ -36,13 +42,21 @@ export function FRFormulaire({ fr, statutParDefaut, onFermer }: { fr: FicheRecet
   const ordre = useReordonner(lignes, setLignes);
 
   const elements: Element[] = lignes.map(l => {
-    const e: Element = l.type === 'fiche' ? { type: 'fiche', id: l.id, grammage: l.grammage } : { type: 'libre', texte: l.texte, grammage: l.grammage };
+    const e: Element = l.type === 'fiche' ? { type: 'fiche', id: l.id, grammage: l.grammage }
+      : { type: 'libre', texte: l.texte, grammage: l.grammage, ...(l.allergenes?.length ? { allergenes: l.allergenes } : {}) };
     return l.grammageMenu ? { ...e, grammageMenu: l.grammageMenu } : e;
   });
   const allergenes = allergenesDesElements(elements, fiches);
   const disponibles = fiches.filter(f => !lignes.some(l => l.type === 'fiche' && l.id === f.id) && (!recherche || contient(f.nom, recherche)))
     .sort((a, b) => a.nom.localeCompare(b.nom));
-  const changer = (c: number, p: { grammage?: string; grammageMenu?: string; texte?: string }) => { setLignes(l => l.map(x => (x.cle === c ? { ...x, ...p } : x))); };
+  // Un élément écrit à la main n'a pas de fiche technique : ce que son nom évoque est proposé, à cocher sur l'élément.
+  const oublis = oublisFicheRecette({ id: '', nom: '', statut, allergenes, elements: elements.filter(e => e.type === 'libre') }, fiches);
+  const dansLOrdre = (l: readonly string[]) => ALLERGENES.filter(a => l.includes(a));
+  const cocher = (a: string) => {
+    const source = oublis.find(o => o.allergene === a)?.source;
+    setLignes(ls => ls.map(x => (x.type === 'libre' && x.texte === source ? { ...x, allergenes: dansLOrdre([...(x.allergenes ?? []), a]) } : x)));
+  };
+  const changer = (c: number, p: { grammage?: string; grammageMenu?: string; texte?: string; allergenes?: string[] }) => { setLignes(l => l.map(x => (x.cle === c ? { ...x, ...p } : x))); };
   const nomLigne = (l: Ligne) => (l.type === 'fiche' ? fiches.find(f => f.id === l.id)?.nom ?? 'fiche supprimée' : l.texte || 'élément libre');
   const ajouterLibre = () => {
     const t = libre.trim();
@@ -87,8 +101,9 @@ export function FRFormulaire({ fr, statutParDefaut, onFermer }: { fr: FicheRecet
       <div className="fg2"><span className="fl">Photo</span>
         {photoPrete ? <Cadreur initiale={photoEnBase ?? null} onChange={setNouvellePhoto} /> : <div className="spinner" style={{ margin: 0 }} />}
       </div>
-      <div className="fg2"><span className="fl">Allergènes <span style={{ fontWeight: 400, color: 'var(--gt)', fontSize: '0.875rem' }}>(auto, d'après les recettes liées)</span></span>
-        <div className="fi2" style={{ minHeight: '2.3rem', display: 'flex', alignItems: 'center', color: 'var(--noir)' }}>{allergenes.length ? allergenes.join(', ') : '—'}</div></div>
+      <div className="fg2"><span className="fl">Allergènes <span style={{ fontWeight: 400, color: 'var(--gt)', fontSize: '0.875rem' }}>(auto, d'après les éléments)</span></span>
+        <div className="fi2" style={{ minHeight: '2.3rem', display: 'flex', alignItems: 'center', color: 'var(--noir)' }}>{allergenes.length ? allergenes.join(', ') : '—'}</div>
+        <AlerteOublis oublis={oublis} aide="D'après le nom des éléments écrits à la main : à vérifier." onCocher={cocher} /></div>
 
       <div className="fsect">Recettes principales</div>
       <div className="si-wrap" style={{ marginBottom: '0.6rem' }}>
@@ -125,6 +140,15 @@ export function FRFormulaire({ fr, statutParDefaut, onFermer }: { fr: FicheRecet
                 style={{ padding: '0.3rem 0.5rem', fontSize: '0.875rem' }} value={l.grammageMenu ?? ''} onChange={e => { changer(l.cle, { grammageMenu: e.target.value }); }} />
             )}
             <button type="button" className="btn-rm" aria-label="Retirer" onClick={() => { setLignes(x => x.filter(y => y.cle !== l.cle)); }}><Icone nom="x" /></button>
+            {l.type === 'libre' && (
+              <div style={{ gridColumn: '2 / -1' }}>
+                <button type="button" className="btn btn-g btn-sm" aria-expanded={ouvert === l.cle} aria-label={`Allergènes — ${nomLigne(l)}`}
+                  onClick={() => { setOuvert(o => (o === l.cle ? null : l.cle)); }}>Allergènes : {l.allergenes?.length ? l.allergenes.join(', ') : 'aucun'}</button>
+                {ouvert === l.cle && (
+                  <div style={{ marginTop: 8 }}><Puces choix={ALLERGENES} selection={l.allergenes ?? []} onChange={a => { changer(l.cle, { allergenes: dansLOrdre(a) }); }} /></div>
+                )}
+              </div>
+            )}
           </div>
         ))}
       </div>

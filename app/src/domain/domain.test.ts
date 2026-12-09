@@ -53,8 +53,10 @@ describe('équipe', () => {
     expect(verifierMotDePasse('assez-long', 'assez-long')).toBeNull();
   });
   it('état affiché', () => {
-    const m: Membre = { email: 'a', prenom: 'A', nom: 'B', poste: '', equipe: 'salle', role: 'salle', actif: true, compte_cree: false, doit_changer_mdp: false };
+    const m: Membre = { email: 'a', prenom: 'A', nom: 'B', poste: '', equipe: 'salle', role: 'salle', actif: true, compte_cree: false, code_activation: null };
     expect(etatMembre(m)).toBe('Pas encore connecté');
+    // le code de première connexion se lit en deux groupes de 4, à donner à la personne
+    expect(etatMembre({ ...m, code_activation: 'K7M29QXD' })).toBe('Pas encore connecté · code K7M2-9QXD');
     expect(etatMembre({ ...m, actif: false })).toBe('Désactivé');
     expect(etatMembre({ ...m, compte_cree: true })).toBe('');
   });
@@ -94,6 +96,12 @@ describe('fiches recette', () => {
   it('calcule les allergènes depuis les fiches liées', () => {
     expect(allergenesDesElements([{ type: 'fiche', id: 'f1', grammage: '' }, { type: 'libre', texte: 'câpres', grammage: '' }, { type: 'fiche', id: 'f2', grammage: '' }], fiches))
       .toEqual(['Céleri', 'Gluten', 'Lactose']);
+  });
+  it('ajoute les allergènes des fiches liées dans les ingrédients, et ceux cochés sur un élément écrit à la main', () => {
+    const jus = fiche('j', 'JUS', ['Soja']);
+    const sauce = { ...fiche('s', 'SAUCE', ['Poisson']), ingredients: [{ nom: 'JUS', quantite: '1', unite: 'L', ficheId: 'j' }, { nom: 'SAUCE', quantite: '1', unite: 'L', ficheId: 's' }] };
+    expect(allergenesDesElements([{ type: 'fiche', id: 's', grammage: '' }, { type: 'libre', texte: 'sésame noir', grammage: '', allergenes: ['Sésame'] }], [jus, sauce]))
+      .toEqual(['Poisson', 'Sésame', 'Soja']);
   });
   it('écarte les liens cassés et les éléments vides', () => {
     const r = fr('r1', 'X', { elements: [{ type: 'fiche', id: 'supprimee', grammage: '' }, { type: 'libre', texte: ' ', grammage: '' }, { type: 'fiche', id: 'f2', grammage: '20g' }] });

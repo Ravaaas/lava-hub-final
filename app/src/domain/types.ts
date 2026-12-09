@@ -27,7 +27,8 @@ export interface Fiche {
 /** Élément d'une fiche recette, dans l'ordre de dressage : une fiche technique liée ou un élément libre. */
 export type Element =
   | { type: 'fiche'; id: string; grammage: string; grammageMenu?: string }
-  | { type: 'libre'; texte: string; grammage: string; grammageMenu?: string };
+  /** `allergenes` : cochés à la main sur un élément sans fiche technique (« LIEU JAUNE » : Poisson) ; la base les ajoute au plat. */
+  | { type: 'libre'; texte: string; grammage: string; grammageMenu?: string; allergenes?: string[] };
 /** Portion d'un plat : à la carte (grammage) ou dans les menus (grammageMenu, sinon le grammage carte). */
 export type Portion = 'carte' | 'menu';
 
@@ -39,7 +40,7 @@ export interface FicheRecette {
   /** Élément principal du plat (BŒUF, BROCAMOLE…), écrit sur la fiche allergènes ; vide = premier élément du nom. */
   nomCourt?: string;
   statut: StatutFR;
-  /** Calculés par la base d'après les fiches liées. */
+  /** Calculés par la base : fiches liées (et celles liées dans leurs ingrédients) et allergènes cochés sur les éléments écrits à la main. */
   allergenes: string[];
   elements: Element[];
   /** undefined = pas encore chargée (chargée à la demande) ; null = pas de photo. */
@@ -133,7 +134,8 @@ export interface Membre {
   role: Role;
   actif: boolean;
   compte_cree: boolean;
-  doit_changer_mdp: boolean;
+  /** Code de première connexion, créé par la base tant que la personne n'a pas de mot de passe ; lisible par l'admin seulement. */
+  code_activation: string | null;
 }
 
 export interface ProfilConnexion {

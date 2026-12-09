@@ -19,31 +19,13 @@
 //   email d'essai           { essai: true } (jeton ou admin) : envoie maintenant l'email avec la fiche actuelle (sujet « ESSAI » s'il n'y a
 //                           aucun changement) sans rien retenir.
 // Réponse (toujours HTTP 200) : { ok: true, ... } ou { ok: false, message }.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { admin, callerAdmin, cors, reply } from "../_shared/acces.ts";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import { comparer, ecartVide, FICHE_CARTE, ficheCarte, libellesEcart, lireLignes, listeAllergenes, signatureEcart } from "./regles.ts";
 import { ficheAllergenesPdf, nomFicheAllergenes } from "./pdf.ts";
 
-const OWNER = "alexandre.ravasio@outlook.com";
 const DESTINATAIRE = "restaurant@lava-paris.com";
 const ATTENTE_MS = 30 * 60 * 1000;   // 30 minutes sans nouveau changement avant d'envoyer
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-token",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const reply = (body: unknown) => new Response(JSON.stringify(body), { headers: { ...cors, "Content-Type": "application/json" } });
-
-async function callerAdmin(req: Request): Promise<string | null> {
-  const jwt = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-  const { data: { user } } = await admin.auth.getUser(jwt);
-  const email = user?.email?.toLowerCase();
-  if (!email) return null;
-  if (email === OWNER) return email;
-  const { data: m } = await admin.from("membres").select("role,actif,doit_changer_mdp").eq("email", email).maybeSingle();
-  return m && m.actif && !m.doit_changer_mdp && m.role === "admin" ? email : null;
-}
 
 const esc = (t: unknown) => String(t ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const encodeBase64 = (b: Uint8Array) => { let s = ""; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000)); return btoa(s); };

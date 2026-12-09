@@ -1,9 +1,14 @@
 # Edge Functions Supabase — détail
 
-Toutes **se déploient à la main** (Supabase > Edge Functions, ou connecteur) : après modification d'un fichier, redéployer la fonction avec **tous** ses fichiers. Les envois programmés passent par pg_cron + `pg_net`, avec le jeton de la table `perso_cron`. Les emails partent par **Gmail** (secrets `GMAIL_USER`, `GMAIL_APP_PASSWORD` = mot de passe d'application Google) ; Resend en secours (`RESEND_API_KEY`, `RECAP_EXPEDITEUR`, domaine non vérifié à ce jour).
+Toutes **se déploient à la main**, après accord du propriétaire : `npx --no-install supabase functions deploy <nom> --remote=qmvxmxzsmpigvseuidcd --use-api --yes` depuis le dépôt (envoie tous les fichiers de la fonction et `_shared/`). Après modification d'un fichier, redéployer la fonction ; après modification de `_shared/`, **les redéployer toutes**.
+
+`supabase/functions/_shared/` : `acces.ts` (client `service_role`, réponse JSON, contrôle « admin » `callerAdmin` / `appelantAdmin`, jeton des tâches programmées `jetonCronValide`) importé par toutes les fonctions ; `email.ts` (envoi avec pièce jointe) utilisé par `sauvegarde`. Les envois programmés passent par pg_cron + `pg_net`, avec le jeton de la table `perso_cron`. Les emails partent par **Gmail** (secrets `GMAIL_USER`, `GMAIL_APP_PASSWORD` = mot de passe d'application Google) ; Resend en secours (`RESEND_API_KEY`, `RECAP_EXPEDITEUR`, domaine non vérifié à ce jour).
 
 ## `equipe` (`supabase/functions/equipe/index.ts`)
-Première connexion : profil sans compte (`compte_cree=false`) → la personne crée son mot de passe. Actions `activer`/`reinitialiser`/`supprimer`, clé `service_role` côté serveur uniquement.
+Première connexion : profil sans compte (`compte_cree=false`) → la personne saisit le **code de première connexion** (`membres.code_activation`, créé par la base, donné par un admin) puis crée son mot de passe ; sans le bon code, `activer` refuse. Actions `activer` (publique, protégée par le code) / `reinitialiser` / `supprimer` (admin), clé `service_role` côté serveur uniquement.
+
+## `sauvegarde` (`index.ts`)
+Envoie par email, en pièce jointe JSON, la dernière ligne de `sauvegardes` et les photos des fiches recette (environ 3 Mo) vers `SAUVEGARDE_DESTINATAIRE` (par défaut : le propriétaire). Déclenchée **chaque lundi à 5 h UTC par pg_cron** (`sauvegarde-email-lundi`), ou par un admin connecté (essai). Chaque envoi, réussi ou non, est noté au Journal. Le fichier contient les coordonnées des clients des groupes : la boîte qui le reçoit doit rester privée.
 
 ## `recap-pertes` (`index.ts` + `pdf.ts`)
 Email du récap Pertes & Perso, avec le récap en **PDF A4 joint** (pdf-lib), vers `RECAP_DESTINATAIRE`. Déclenchée **chaque lundi à 7 h UTC par pg_cron** (`recap-pertes-lundi`, semaine écoulée, une seule fois, jours non validés signalés), par l'app quand l'admin valide le 7e jour, ou par le bouton du Récap (semaine complète exigée).

@@ -26,7 +26,7 @@
 //                     `destinataire` : une seule des adresses de CONTROLE_DESTINATAIRE (jamais une autre).
 //   liste de la semaine { hebdo: true } : envoie la liste de la semaine écoulée (sujet « ESSAI - … ») sans rien retenir.
 // Réponse (toujours HTTP 200) : { ok: true, ... } ou { ok: false, message }.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { admin, callerAdmin, cors, reply } from "../_shared/acces.ts";
 import { SMTPClient } from "https://deno.land/x/denomailer@1.6.0/mod.ts";
 import {
   ajouterJours, aEnvoyer, coutSuperieurPrix, decisionDuJour, ecartDuJour, emailHebdoHtml, emailMatinHtml, jourParis, lireTouches, lireVente,
@@ -34,27 +34,9 @@ import {
   type Touche, type Urgence, type VenteCaisse, type VenteJour,
 } from "./regles.ts";
 
-const OWNER = "alexandre.ravasio@outlook.com";
 const API = "https://api.yokitup.com";
 const VERSION = "2026-06-01";
 const JOURS_NORMALE = 28;
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-token",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
-const reply = (body: unknown) => new Response(JSON.stringify(body), { headers: { ...cors, "Content-Type": "application/json" } });
-
-async function callerAdmin(req: Request): Promise<string | null> {
-  const jwt = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-  const { data: { user } } = await admin.auth.getUser(jwt);
-  const email = user?.email?.toLowerCase();
-  if (!email) return null;
-  if (email === OWNER) return email;
-  const { data: m } = await admin.from("membres").select("role,actif,doit_changer_mdp").eq("email", email).maybeSingle();
-  return m && m.actif && !m.doit_changer_mdp && m.role === "admin" ? email : null;
-}
 
 // ── Lecture de Yokitup : GET uniquement, pages suivies jusqu'au bout (même principe que la fonction « yokitup ») ──
 type Ligne = Record<string, unknown>;

@@ -23,35 +23,13 @@
 //   admin connecté (bouton « Mettre à jour depuis Yokitup »)  {}
 //   lecture de la nuit (pg_cron)                              { auto: true } + en-tête x-cron-token (jeton de la table perso_cron)
 // Réponse (toujours HTTP 200) : { ok: true, recettes } ou { ok: false, message }.
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { admin, appelantAdmin, cors, reply } from "../_shared/acces.ts";
 import { calculateurCouts, coutsDesStocks, lignesParRecette, lireLigneRecette, lireProduit, lireUnite, prixDesFournisseurs, type LigneRecetteYk } from "./couts.ts";
 import { calculateurAllergenes, lirePresence, type Presence } from "./allergenes.ts";
 
 const ETIQUETTE_EVENT = "RECETTE EVENT";
-const OWNER = "alexandre.ravasio@outlook.com";
 const API = "https://api.yokitup.com";
 const VERSION = "2026-06-01";
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-token",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
-const admin = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
-  auth: { persistSession: false },
-});
-const reply = (body: unknown) =>
-  new Response(JSON.stringify(body), { headers: { ...cors, "Content-Type": "application/json" } });
-
-/** Prénom de l'admin connecté, ou null. */
-async function callerAdmin(req: Request): Promise<string | null> {
-  const jwt = (req.headers.get("Authorization") || "").replace("Bearer ", "");
-  const { data: { user } } = await admin.auth.getUser(jwt);
-  const email = user?.email?.toLowerCase();
-  if (!email) return null;
-  const { data: m } = await admin.from("membres").select("prenom,role,actif,doit_changer_mdp").eq("email", email).maybeSingle();
-  if (email === OWNER) return m?.prenom || "Admin";
-  return m && m.actif && !m.doit_changer_mdp && m.role === "admin" ? m.prenom : null;
-}
 
 // ── Lecture de Yokitup : GET uniquement, pages suivies jusqu'au bout ──
 type Ligne = Record<string, unknown>;
@@ -272,7 +250,7 @@ Deno.serve(async (req) => {
       if (!data || data.jeton !== jeton || corps.auto !== true) return reply({ ok: false, message: "Jeton refusé" });
       par = "Lecture de la nuit";
     } else {
-      const prenom = await callerAdmin(req);
+      const prenom = (await appelantAdmin(req))?.prenom;
       if (!prenom) return reply({ ok: false, message: "Réservé à l'administrateur" });
       par = prenom;
     }

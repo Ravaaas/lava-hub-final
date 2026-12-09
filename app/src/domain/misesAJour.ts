@@ -2,6 +2,46 @@
 // Chaque ajout visible par l'équipe reçoit une entrée ici.
 export const MISES_A_JOUR: readonly { date: string; titre: string; desc: string }[] = [
   {
+    date: "2026-12-09",
+    titre: "Allergènes : les fiches liées comptent à tous les niveaux",
+    desc: "Les allergènes d'une fiche recette tiennent maintenant compte des fiches techniques utilisées à l'intérieur de ses éléments, à tous les niveaux : si une sauce contient une base au soja, le soja apparaît sur le plat. Deux plats ont été complétés : la truite des Pyrénées (soja, sulfites) et les boules de feu (lactose). Si l'app affiche « À réimprimer » sur la fiche allergènes, réimprime-la.",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Allergènes sur un élément écrit à la main",
+    desc: "Dans une fiche recette, un élément écrit à la main (sans fiche technique) peut maintenant porter ses allergènes : dans « Modifier », touche « Allergènes : aucun » sous l'élément et coche ce qu'il contient. Ils s'ajoutent à ceux du plat. Quand l'app repère un allergène peut-être oublié (« lieu jaune » sans Poisson), le bouton « Cocher » le met sur le bon élément.",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Lupin ajouté aux allergènes",
+    desc: "La liste compte maintenant les 14 allergènes réglementaires : le lupin a été ajouté partout (fiches techniques, fiches recette, groupes, fiche allergènes à imprimer).",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Première connexion : un code à demander à un admin",
+    desc: "Pour créer son mot de passe la première fois, il faut maintenant saisir un code de 8 caractères. L'admin le lit dans Config > Équipe, à côté du nom (« Pas encore connecté · code XXXX-XXXX »), et le donne à la personne. Après « Réinitialiser », un nouveau code remplace l'ancien. Sans ce code, personne ne peut prendre le profil d'un collègue.",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Mot de passe redemandé après 30 minutes, même app fermée",
+    desc: "Si personne n'a touché l'app depuis plus de 30 minutes, le mot de passe est redemandé, y compris quand l'app a été fermée puis rouverte. Avant, la rouvrir retrouvait la session du dernier connecté.",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Menus : l'enregistrement ne touche plus que le menu modifié",
+    desc: "Enregistrer ou supprimer un menu ne remplace plus toute la liste : un changement fait au même moment par un collègue sur un autre menu est gardé.",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Journal : la cuisine y est notée",
+    desc: "Les actions et les pannes de l'app des comptes Cuisine sont maintenant notées au Journal (elles étaient refusées sans message).",
+  },
+  {
+    date: "2026-12-09",
+    titre: "Sauvegarde complète, envoyée par email chaque lundi",
+    desc: "La sauvegarde de la nuit contient maintenant aussi les prix du Ratio, les liens Yokitup et la dernière fiche allergènes imprimée. Chaque lundi matin, une copie (avec les photos) part par email à l'admin : il en existe ainsi une en dehors de la base.",
+  },
+  {
     date: "2026-12-08",
     titre: "Un message au lieu d'une page blanche",
     desc: "Si l'app rencontre un problème inattendu, elle n'affiche plus une page blanche : un message « Un problème est survenu » propose de recharger la page, et les autres onglets restent utilisables. Rien de ce qui est enregistré n'est perdu. La panne est notée dans le Journal (ligne rouge « Erreur », avec l'onglet, la personne et l'appareil) pour pouvoir être corrigée.",

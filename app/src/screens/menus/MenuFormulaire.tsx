@@ -10,7 +10,7 @@ import { useEnregistrerMenus } from './Menus';
 
 /** Édition d'un menu : ses temps et leurs plats (fiches recette ou plats libres). Menus à temps fixes : nom et temps verrouillés. */
 export function MenuFormulaire({ menu, onFermer }: { menu: Menu | null; onFermer: (idEnregistre?: string) => void }) {
-  const { menus, fichesRecette, fiches } = useDonnees();
+  const { fichesRecette, fiches } = useDonnees();
   const notifier = useNotifier();
   const enregistrerMenus = useEnregistrerMenus();
   const idNom = useId();
@@ -41,7 +41,8 @@ export function MenuFormulaire({ menu, onFermer }: { menu: Menu | null; onFermer
     if (!n) { notifier('Le nom est obligatoire', 'err'); return; }
     const m: Menu = { id: menu?.id ?? crypto.randomUUID(), nom: n, services: servicesAEnregistrer(services, fichesRecette) };
     setOccupe(true);
-    const ok = await enregistrerMenus(menu ? menus.map(x => (x.id === m.id ? m : x)) : [...menus, m], menu ? 'modification menu' : 'création menu', n);
+    // ce menu remplace le sien, les autres restent tels qu'ils sont en base (un collègue a pu en modifier un entre-temps)
+    const ok = await enregistrerMenus(l => (l.some(x => x.id === m.id) ? l.map(x => (x.id === m.id ? m : x)) : [...l, m]), menu ? 'modification menu' : 'création menu', n);
     setOccupe(false);
     if (ok) { notifier('Menu enregistré', 'ok'); onFermer(m.id); }
   };

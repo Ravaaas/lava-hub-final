@@ -3,8 +3,8 @@ import { verifierMotDePasse } from '../domain/equipe';
 import { changerMotDePasse } from '../db/session';
 import { Fenetre } from '../ui/Fenetre';
 
-/** Changement de mot de passe : volontaire (menu du profil) ou imposé (mot de passe temporaire). */
-export function MotDePasse({ impose, onFini, onAnnuler }: { impose: boolean; onFini: () => void; onAnnuler?: () => void }) {
+/** Changement de mot de passe, depuis le menu du profil. */
+export function MotDePasse({ onFini, onAnnuler }: { onFini: () => void; onAnnuler: () => void }) {
   const [a, setA] = useState('');
   const [b, setB] = useState('');
   const [erreur, setErreur] = useState('');
@@ -22,12 +22,11 @@ export function MotDePasse({ impose, onFini, onAnnuler }: { impose: boolean; onF
   };
 
   return (
-    <Fenetre titre={impose ? 'Choisis ton mot de passe' : 'Changer mon mot de passe'} largeur={420} {...(impose || !onAnnuler ? {} : { onFermer: onAnnuler })}
+    <Fenetre titre="Changer mon mot de passe" largeur={420} onFermer={onAnnuler}
       pied={<>
-        {!impose && <button type="button" className="btn btn-g" onClick={onAnnuler}>Annuler</button>}
+        <button type="button" className="btn btn-g" onClick={onAnnuler}>Annuler</button>
         <button type="button" className="btn btn-p" disabled={occupe} onClick={() => void enregistrer()}>Enregistrer</button>
       </>}>
-      {impose && <p style={{ fontSize: '0.875rem', color: 'var(--gt)', lineHeight: 1.6, marginBottom: '1rem' }}>C'est ta première connexion : choisis un mot de passe que toi seul connais. Tu pourras le changer plus tard depuis « Mot de passe ».</p>}
       <div className="fg2"><label className="fl" htmlFor={id1}>Nouveau mot de passe (8 caractères minimum)</label>
         <input className="fi2" id={id1} type="password" autoComplete="new-password" value={a} onChange={e => { setA(e.target.value); }} /></div>
       <div className="fg2"><label className="fl" htmlFor={id2}>Répète-le</label>

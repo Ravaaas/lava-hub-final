@@ -251,13 +251,19 @@ scenario('Connexion', {}, async (a) => {
 
 scenario('Première connexion', {}, async (a) => {
   await a.clic('Cuisine'); await a.clic('Julie MARTIN');
-  check('deux champs et « Créer mon mot de passe »', await a.existe('Créer mon mot de passe') && !!(await a.champ('Répète le mot de passe')));
+  check('code, deux champs et « Créer mon mot de passe »', await a.existe('Créer mon mot de passe') && !!(await a.champ('Répète le mot de passe')) && !!(await a.champ('Code donné par un admin')));
+  await a.remplir('Mot de passe', 'mon-mot-de-passe'); await a.remplir('Répète le mot de passe', 'mon-mot-de-passe'); await a.clic('Créer mon mot de passe');
+  check('sans code : refusé avant tout envoi', await a.attend('Saisis le code donné par un admin'));
+  await a.remplir('Code donné par un admin', 'faux-code');
   await a.remplir('Mot de passe', 'abc'); await a.remplir('Répète le mot de passe', 'abc'); await a.clic('Créer mon mot de passe');
   check('moins de 8 caractères refusé', await a.attend('8 caractères minimum'));
   await a.remplir('Mot de passe', 'mon-mot-de-passe'); await a.remplir('Répète le mot de passe', 'autre-chose'); await a.clic('Créer mon mot de passe');
   check('mots de passe différents refusés', await a.attend('différents'));
   check('rien envoyé tant que c\'est invalide', a.ecritures('fonction equipe').length === 0);
   await a.remplir('Mot de passe', 'mon-mot-de-passe'); await a.remplir('Répète le mot de passe', 'mon-mot-de-passe'); await a.clic('Créer mon mot de passe');
+  check('mauvais code : compte non créé', await a.attend('Code incorrect') && !(await a.existe('Menu du profil')));
+  // le code se saisit comme il est dicté : minuscules et tiret acceptés
+  await a.remplir('Code donné par un admin', 'k7m2-9qxd'); await a.clic('Créer mon mot de passe');
   check('compte activé puis connecté', await a.attendClic('Menu du profil') && a.ecritures('fonction equipe').some(e => e.corps.action === 'activer' && e.corps.email === 'julie.martin@lava-hub.local'));
   check('rôle cuisine : lecture seule (ni Nouvelle fiche, ni Journal, ni Config)', !(await a.existe('Nouvelle fiche')) && !(await a.existe('Journal')) && !(await a.existe('Config')));
   await a.onglet('Fiche Recette');
@@ -431,7 +437,7 @@ scenario('Fiches recette — Event', {}, async (a, page) => {
   check('impression : une page A4, 4 cm en haut', a4.pages === 1 && a4.margeHaute === '40mm' && !a4.paysage, JSON.stringify(a4));
 });
 
-scenario('Menus', {}, async (a) => {
+scenario('Menus', {}, async (a, page, base) => {
   await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.onglet('Menus');
   await a.clic('Créer les 4 menus');
@@ -450,8 +456,13 @@ scenario('Menus', {}, async (a) => {
   // chaque temps a sa liste des fiches recette (la 1re option est la 1re fiche par ordre alphabétique)
   await a.remplir('ANCIEN PLAT', 'CASSOLETTE DE SAINT-JACQUES', 1); await a.clic('Recette', 1);   // dans « Plat »
   await a.remplir('Ou un plat libre', 'Mignardises maison', 2); await a.clic('Libre', 2);   // dans « Dessert »
+  // pendant que ce formulaire est ouvert, un collègue enregistre un autre menu
+  base.db.lava_config.find(c => c.id === 'menus').data.items.find(m => m.nom === 'Lunch').services[0].plats.push({ text: 'Plat du collègue' });
   await a.clic('Enregistrer');
   check('menu enregistré : plat, ses éléments, allergènes, plat libre', await a.attend('CASSOLETTE DE SAINT-JACQUES') && await a.voit('VELOUTÉ CURRY · CROUSTILLANT SARRASIN') && await a.voit('Céleri') && await a.voit('Mignardises maison'));
+  const ecrit = a.ecritures('lava_config', 'POST').at(-1).corps.data.items;
+  check('le menu enregistré entre-temps par un collègue n\'est pas écrasé', ecrit.some(m => m.services.some(s => s.plats.some(p => p.text === 'Mignardises maison')))
+    && ecrit.find(m => m.nom === 'Lunch').services[0].plats.some(p => p.text === 'Plat du collègue'), JSON.stringify(ecrit));
   check('plats rangés dans le bon temps', await a.enOrdre(['Partages', 'Plat', 'CASSOLETTE DE SAINT-JACQUES', 'Dessert', 'Mignardises maison']));
   const impM = await a.imprime('Imprimer');
   check('menu : impression de la feuille seule', impM.n === 1 && impM.texte.includes('carte du soir') && impM.texte.includes('mignardises maison')
@@ -483,6 +494,15 @@ scenario('Allergènes peut-être oubliés', {}, async (a, page, base) => {
   await a.clic('Annuler'); await a.clic('Retour');
   await a.onglet('Fiche Recette'); await a.clic('DESSERT TEST');
   check('fiche recette : fiche liée incomplète et élément écrit à la main', await a.attend('Allergènes peut-être oubliés') && await a.voit('d\'après « MOELLEUX TEST »') && await a.voit('d\'après « Amandes torréfiées »'));
+  await a.clic('Modifier');
+  check('formulaire fiche recette : l\'élément écrit à la main est signalé, sans allergène coché', await a.attendClic('Cocher Fruit à coque') && (await page.evaluate(() => __t.texteCouche())).includes('allergènes : aucun'));
+  await a.clic('Cocher Fruit à coque');
+  const frForm = await page.evaluate(() => __t.texteCouche());
+  check('« Cocher » met l\'allergène sur l\'élément et dans les allergènes du plat', frForm.includes('allergènes : fruit à coque') && !frForm.includes('peut-être oublié'), frForm.slice(0, 300));
+  await a.clic('Allergènes — Amandes torréfiées'); await a.clic('Sésame'); await a.clic('Enregistrer');
+  const frAl = await a.attendEcriture('fiches_recette', 'PATCH');
+  check('allergènes de l\'élément enregistrés avec lui, dans l\'ordre de la liste', frAl && JSON.stringify(frAl.corps.sous_recettes[1]) === JSON.stringify({ text: 'Amandes torréfiées', allergenes: ['Fruit à coque', 'Sésame'], grammage: '' })
+    && frAl.corps.allergenes === 'Fruit à coque, Sésame', JSON.stringify(frAl && frAl.corps));
   await a.clic('Retour'); await a.deconnexion();
   await a.connexion('Cuisine', 'Hugo PETIT');
   await a.onglet('Fiche Technique'); await a.clic('MOELLEUX TEST');
@@ -742,8 +762,9 @@ scenario('Équipe', {}, async (a) => {
   await a.onglet('Config');
   check('équipe par équipe et par nom', await a.attend('Cuisine (3)') && await a.voit('Salle (2)') && await a.enOrdre(['MARTIN Julie', 'PETIT Hugo', 'RAVASIO Alexandre']));
   check('membre désactivé signalé', /roux léa.{0,40}désactivé/.test(await a.texte()));
+  check('profil pas encore connecté : son code de première connexion dans la liste', /martin julie.{0,60}pas encore connecté · code k7m2-9qxd/.test(await a.texte()));
   await a.clic('MARTIN Julie');
-  check('fiche membre : jamais d\'identifiant technique', !(await a.voit('lava-hub.local')) && await a.voit('Pas encore connecté'));
+  check('fiche membre : jamais d\'identifiant technique, code à donner', !(await a.voit('lava-hub.local')) && await a.voit('Pas encore connecté') && await a.voit('K7M2-9QXD'));
   await a.clic('Annuler');
   // ajout
   await a.clic('Ajouter un membre');
@@ -752,7 +773,7 @@ scenario('Équipe', {}, async (a) => {
   await a.clic('Enregistrer');
   const ajout = await a.attendEcriture('membres', 'POST');
   check('membre ajouté (identifiant fabriqué, compte à créer)', ajout && ajout.corps.email === 'zoe.lefevre@lava-hub.local' && ajout.corps.compte_cree === false && ajout.corps.role === 'salle' && ajout.corps.poste === 'Chef de rang', JSON.stringify(ajout && ajout.corps));
-  check('membre ajouté listé', await a.attend('LEFÈVRE Zoé'));
+  check('membre ajouté listé avec son code', await a.attend('LEFÈVRE Zoé') && await a.attend('code AJ2U-T3ZZ'));
   await a.clic('Ajouter un membre');
   await a.remplir('Prénom', 'Julie'); await a.remplir('Nom', 'Martin'); await a.clic('Enregistrer');
   await sleep(800);
@@ -764,7 +785,7 @@ scenario('Équipe', {}, async (a) => {
   // réinitialiser
   await a.clic('PETIT Hugo'); await a.clic('Réinitialiser le mot de passe'); await a.clic('Réinitialiser');
   await sleep(800);
-  check('compte réinitialisé', a.ecritures('fonction equipe').some(e => e.corps.action === 'reinitialiser' && e.corps.email === 'hugo.petit@lava-hub.local'));
+  check('compte réinitialisé : nouveau code à donner', a.ecritures('fonction equipe').some(e => e.corps.action === 'reinitialiser' && e.corps.email === 'hugo.petit@lava-hub.local') && await a.attend('code NVEA-U234'));
   // soi-même
   await a.clic('RAVASIO Alexandre');
   const actif = await a.champ('Accès actif');
@@ -1570,6 +1591,17 @@ scenario('Retour du téléphone et rechargement', {}, async (a, page) => {
   if (await a.attendClic('Cuisine', 3000)) await a.connexion('Cuisine', 'Alexandre RAVASIO');
   await a.attendClic('Menu du profil');
   check('rechargement : même onglet', await a.attend('Nouveau groupe') && await page.evaluate(() => __t.norm(document.querySelector('.tb.active')?.innerText) === 'groupes'));
+});
+
+scenario('Session après 30 minutes sans activité', {}, async (a, page) => {
+  await a.connexion('Cuisine', 'Alexandre RAVASIO');
+  await page.reload({ waitUntil: 'networkidle2' });
+  check('app rouverte peu après : toujours connecté', await a.attendClic('Menu du profil'));
+  // tablette partagée : l'app a été fermée, personne n'y a touché depuis 31 minutes
+  await page.evaluate(() => { localStorage.setItem('lava-activite', String(Date.now() - 31 * 60 * 1000)); });
+  await page.reload({ waitUntil: 'networkidle2' });
+  check('app rouverte après 31 minutes : mot de passe redemandé', await a.attendClic('Cuisine') && !(await a.existe('Menu du profil')));
+  check('reconnexion possible', await a.connexion('Cuisine', 'Alexandre RAVASIO'));
 });
 
 // ── Déroulé ──

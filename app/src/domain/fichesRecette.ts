@@ -27,12 +27,25 @@ export function elementsResolus(fr: FicheRecette, fiches: readonly Fiche[]): Ele
   return out;
 }
 
-/** Allergènes d'une fiche recette en cours d'édition : union de ceux des fiches liées (la base fait le même calcul). */
+/** Une fiche technique et toutes celles liées dans ses ingrédients, à tous les niveaux (chacune une fois). */
+function avecFichesLiees(f: Fiche, fiches: readonly Fiche[], vues = new Set<string>()): Fiche[] {
+  if (vues.has(f.id)) return [];
+  vues.add(f.id);
+  return [f, ...f.ingredients.flatMap(i => {
+    const liee = i.ficheId ? fiches.find(x => x.id === i.ficheId) : undefined;
+    return liee ? avecFichesLiees(liee, fiches, vues) : [];
+  })];
+}
+
+/**
+ * Allergènes d'une fiche recette en cours d'édition : ceux des fiches liées, des fiches liées dans leurs ingrédients, et ceux
+ * cochés sur les éléments écrits à la main. La base fait le même calcul (fr_allergenes) : c'est elle qui fait foi.
+ */
 export function allergenesDesElements(elements: readonly Element[], fiches: readonly Fiche[]): string[] {
   return union(elements.flatMap(e => {
-    if (e.type !== 'fiche') return [];
+    if (e.type === 'libre') return [e.allergenes ?? []];
     const f = fiches.find(x => x.id === e.id);
-    return f ? [f.allergenes] : [];
+    return f ? avecFichesLiees(f, fiches).map(x => x.allergenes) : [];
   }));
 }
 
@@ -68,6 +81,8 @@ export function diffFicheRecette(avant: FicheRecette, apres: Pick<FicheRecette, 
     else {
       if (a.grammage !== n.grammage) c.push(`${nom(n)} : ${a.grammage || '—'} → ${n.grammage || '—'}`);
       if ((a.grammageMenu ?? '') !== (n.grammageMenu ?? '')) c.push(`${nom(n)} (Menu) : ${a.grammageMenu || '—'} → ${n.grammageMenu || '—'}`);
+      const al = (e: Element) => (e.type === 'libre' ? [...(e.allergenes ?? [])].sort().join(', ') : '');
+      if (al(a) !== al(n)) c.push(`${nom(n)} (allergènes) : ${al(a) || '—'} → ${al(n) || '—'}`);
     }
   }
   for (const [k, a] of anciens) if (!nouveaux.has(k)) c.push(`− ${nom(a)}`);

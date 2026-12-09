@@ -5,16 +5,19 @@ import { estStatut } from '../domain/fichesRecette';
 import { objet, tableau, texte, versJson } from './lecture';
 import { prudent, verifier, type Resultat } from './resultat';
 
-// Éléments en base : "id" (très ancien), {id, grammage} ou {text, grammage}, avec grammage_menu si la portion Menu diffère.
+// Éléments en base : "id" (très ancien), {id, grammage} ou {text, grammage, allergenes}, avec grammage_menu si la portion Menu diffère.
 export function lireElement(v: unknown): Element {
   if (typeof v === 'string') return { type: 'fiche', id: v, grammage: '' };
   const o = objet(v);
   const grammage = texte(o.grammage), menu = texte(o.grammage_menu);
-  const e: Element = texte(o.id) ? { type: 'fiche', id: texte(o.id), grammage } : { type: 'libre', texte: texte(o.text), grammage };
+  const allergenes = listeAllergenes(o.allergenes);
+  const e: Element = texte(o.id) ? { type: 'fiche', id: texte(o.id), grammage }
+    : { type: 'libre', texte: texte(o.text), grammage, ...(allergenes.length ? { allergenes } : {}) };
   return menu ? { ...e, grammageMenu: menu } : e;
 }
 export const ecrireElement = (e: Element) => ({
-  ...(e.type === 'fiche' ? { id: e.id } : { text: e.texte }), grammage: e.grammage, ...(e.grammageMenu ? { grammage_menu: e.grammageMenu } : {}),
+  ...(e.type === 'fiche' ? { id: e.id } : { text: e.texte, ...(e.allergenes?.length ? { allergenes: e.allergenes } : {}) }),
+  grammage: e.grammage, ...(e.grammageMenu ? { grammage_menu: e.grammageMenu } : {}),
 });
 
 // La photo (base64, lourde) n'est pas chargée avec la liste : voir chargerPhoto.
@@ -45,7 +48,7 @@ export interface SaisieFicheRecette {
   statut: FicheRecette['statut'];
   elements: Element[];
   photo: string | null;
-  /** Indicatif : la base recalcule les allergènes depuis les fiches liées. */
+  /** Indicatif : la base recalcule les allergènes depuis les éléments. */
   allergenes: string[];
 }
 

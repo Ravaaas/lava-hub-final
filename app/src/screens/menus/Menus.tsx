@@ -4,7 +4,7 @@ import { MENUS_DE_DEPART, platAffiche, servicesAffiches } from '../../domain/men
 import { etatFiche, FICHE_CARTE, parTemps, repartir, type EtatFiche } from '../../domain/allergenesMenus';
 import { ALLERGENES } from '../../domain/allergenes';
 import { pluriel } from '../../domain/texte';
-import { enregistrerMenus } from '../../db/config';
+import { modifierMenus } from '../../db/config';
 import { enregistrerFicheImprimee } from '../../db/allergenesImprimes';
 import { useDonnees } from '../../etat/Donnees';
 import { useMoi } from '../../etat/Session';
@@ -14,12 +14,12 @@ import { useConfirmer } from '../../ui/Confirmation';
 import { Etiquettes } from '../../ui/Puces';
 import { MenuFormulaire } from './MenuFormulaire';
 
-/** Enregistre la liste complète des menus (une seule ligne en base) et journalise. */
+/** Applique un changement à la liste des menus telle qu'elle est en base à cet instant (une seule ligne pour tous) et journalise. */
 export function useEnregistrerMenus() {
   const { recharger, journal } = useDonnees();
   const notifier = useNotifier();
-  return async (menus: readonly Menu[], action: string, nom: string): Promise<boolean> => {
-    const r = await enregistrerMenus(menus);
+  return async (changer: (menus: Menu[]) => readonly Menu[], action: string, nom: string): Promise<boolean> => {
+    const r = await modifierMenus(changer);
     if (!r.ok) { notifier('Enregistrement impossible : ' + r.message, 'err'); await recharger(); return false; }
     await journal(action, nom);
     await recharger();
@@ -58,8 +58,9 @@ export function Menus() {
     if (await confirmer("La fiche allergènes est-elle bien sortie de l'imprimante ?", 'Oui, elle est imprimée', 'Pas encore')) await marquerImprimee(true);
   };
 
+  // seulement s'il n'y en a toujours aucun en base (un collègue a pu les créer entre-temps)
   const creerMenusDeDepart = () => enregistrer(
-    MENUS_DE_DEPART.map(m => ({ id: crypto.randomUUID(), nom: m.nom, services: m.temps.map(nom => ({ nom, plats: [] })) })), 'création menus', 'menus');
+    l => (l.length ? l : MENUS_DE_DEPART.map(m => ({ id: crypto.randomUUID(), nom: m.nom, services: m.temps.map(nom => ({ nom, plats: [] })) }))), 'création menus', 'menus');
 
   const menu = menus.find(m => m.id === choisi) ?? menus[0];
 
@@ -105,7 +106,7 @@ export function Menus() {
               <button type="button" className="btn btn-g btn-sm" onClick={() => { setEdition({ menu }); }}>Modifier</button>
               <button type="button" className="btn btn-d btn-sm" onClick={() => void (async () => {
                 if (!await confirmer(`Supprimer le menu "${menu.nom}" ?`)) return;
-                if (await enregistrer(menus.filter(m => m.id !== menu.id), 'suppression menu', menu.nom)) notifier('Menu supprimé');
+                if (await enregistrer(l => l.filter(m => m.id !== menu.id), 'suppression menu', menu.nom)) notifier('Menu supprimé');
               })()}>Supprimer</button>
             </>}
           </div>

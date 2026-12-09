@@ -50,7 +50,7 @@ export function FRDetail({ fr, onFermer, onModifier }: { fr: FicheRecette; onFer
         <button type="button" className="btn btn-d btn-sm" onClick={() => void supprimer()}>Supprimer</button>
       </div>
     )}>
-      {admin && <AlerteOublis oublis={oublisFicheRecette(fr, fiches)} aide="À vérifier : cocher sur la fiche technique citée, ou créer une fiche technique pour un élément écrit à la main." />}
+      {admin && <AlerteOublis oublis={oublisFicheRecette(fr, fiches)} aide="À vérifier : cocher sur la fiche technique citée, ou cocher l'allergène sur l'élément écrit à la main avec « Modifier »." />}
       <div className="fdoc">
         <div className="fdoc-hdr">
           <div className="fdoc-sur">Fiche recette</div>
