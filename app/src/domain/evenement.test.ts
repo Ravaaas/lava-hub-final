@@ -1,13 +1,14 @@
-// Événement extérieur : fiche de fonction (éléments à emporter), et même résultat dans la fonction du lundi.
+// Événement extérieur : fiche de fonction (éléments à emporter), et même résultat dans la fonction du lundi (mêmes règles, lues dans le fichier partagé).
 import { describe, expect, it } from 'vitest';
 import { aEmporter, lignesMateriel, portionDuMenu, totalElement } from './evenement';
 import { erreurGroupe, groupesEnConflit } from './groupes';
 import type { Fiche, FicheRecette, Groupe, Niveau } from './types';
 import * as srv from '../../../supabase/functions/recap-groupes/domaine';
 
-const recettes = [{ id: 'v', nom: 'VOLAILLE', allergenes: '', sous_recettes: [{ id: 's', grammage: '20G', grammageMenu: '15G' }, { text: 'Cuisse', grammage: '100g' }, { text: 'Pain', grammage: '1PCE' }, { text: 'Herbes', grammage: '' }] }];
+const recettes = [{ id: 'v', nom: 'VOLAILLE', allergenes: '', sous_recettes: [{ id: 's', grammage: '20G', grammage_menu: '15G' }, { text: 'Cuisse', grammage: '100g' }, { text: 'Pain', grammage: '1PCE' }, { text: 'Herbes', grammage: '' }] }];
 const fichesLignes = [{ id: 's', nom: 'SAUCE POULETTE', ingredients: [] }];
-const frs = recettes.map(r => ({ id: r.id, nom: r.nom, statut: 'carte', allergenes: [], elements: r.sous_recettes.map(({ id, text, ...g }: { id?: string; text?: string; grammage: string; grammageMenu?: string }) => (id ? { type: 'fiche', id, ...g } : { type: 'libre', texte: text, ...g })) })) as unknown as FicheRecette[];
+// lignes écrites comme en base (portion Menu : « grammage_menu ») et lues par le lecteur partagé ; l'app y ajoute le statut
+const frs: FicheRecette[] = recettes.map(r => ({ ...srv.lireFicheRecette(r), statut: 'carte' }));
 const fiches = fichesLignes.map(l => ({ ...l, categorie: '', quantite_nette: '', conditionnement: [], allergenes: [], process: [] })) as unknown as Fiche[];
 const niveaux: Niveau[] = [
   { nom: 'Plat', plats: [{ frId: 'v', qte: null }] },
@@ -134,5 +135,9 @@ describe('fiche de fonction', () => {
     expect(f.emporter).toEqual(aEmporter(niveaux, frs, fiches, 40, 'carte'));
     expect(f).toMatchObject({ type: 'Fiche de fonction', materiel: ['2 plaques', '40 assiettes'], niveaux: [], vide: '', reglement: '' });
     expect(f.cles).toEqual(['vendredi 11 décembre 2026', '40 personnes', 'Événement extérieur', 'Mairie', 'Menu sur mesure']);
+    // menu choisi : l'email prend les portions Menu, comme l'écran (il les ignorait : il lisait « grammageMenu » au lieu de « grammage_menu »)
+    const menu = srv.construireFiche({ ...g, menu_id: 'm3' }, [{ id: 'm3', nom: '3 temps', services: [] }], recettes.map(srv.lireFicheRecette), fichesLignes.map(srv.lireFiche));
+    expect(menu.emporter).toEqual(aEmporter(niveaux, frs, fiches, 40, 'menu'));
+    expect(menu.emporter[0]).toMatchObject({ portionMenu: true, elements: expect.arrayContaining([{ nom: 'SAUCE POULETTE', parPortion: '15G', total: '990 g' }]) as unknown });
   });
 });

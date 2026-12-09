@@ -1,79 +1,17 @@
 import { supabase } from '../lib/supabase';
-import type { ContactGroupe, Groupe, Niveau, PlatCompte, PlatEvent, Profil, StatutGroupe } from '../domain/types';
-import { avecEffectifs, joindre, listeAllergenes, separerEffectifs } from '../domain/allergenes';
-import { lirePlat } from './config';
-import { lireMontant, lireReglement, profilsDepuisAnciens, resumeProfils } from '../domain/groupes';
-import { objet, tableau, texte, textes } from './lecture';
+import type { ContactGroupe, Groupe, PlatCompte, PlatEvent, StatutGroupe } from '../domain/types';
+import { avecEffectifs, joindre } from '../domain/allergenes';
+import { texte } from './lecture';
 import { prudent, verifier, type Resultat } from './resultat';
+import { lireGroupe } from '../../../supabase/functions/recap-groupes/domaine';
 
 // Recette event recopiée dans le plat (objet simple, enregistré tel quel en jsonb).
 const versEvent = (e: PlatEvent) => ({ id: e.id, pour: e.pour, allergenes: [...e.allergenes], traces: [...e.traces], elements: e.elements.map(x => ({ nom: x.nom, grammage: x.grammage })) });
 
-// Plat d'un niveau : {frId, qte, remplace?} ou {text, qte, remplace?} ; qte absente ou illisible = pas encore connue.
-function lirePlatCompte(v: unknown): PlatCompte | null {
-  const p = lirePlat(v);
-  const { qte: q, remplace, pour } = objet(v);
-  if (!p) return null;
-  const lu: PlatCompte = { ...p, qte: typeof q === 'number' && Number.isFinite(q) ? q : null };
-  if (texte(remplace)) lu.remplace = texte(remplace);
-  const ids = textes(pour);
-  if (ids.length) lu.pour = ids;
-  return lu;
-}
-const lireNiveau = (v: unknown): Niveau => ({ nom: texte(objet(v).nom), plats: tableau(objet(v).plats).map(lirePlatCompte).filter(p => p !== null), ...(objet(v).enfant === true ? { enfant: true } : {}) });
-
-/** Niveaux enregistrés ; à défaut, les anciens plats sur mesure en un seul niveau sans nom. */
-function lireNiveaux(niveaux: unknown, platsSurMesure: unknown): Niveau[] {
-  const n = tableau(niveaux).map(lireNiveau);
-  if (n.length) return n;
-  const plats = tableau(platsSurMesure).map(lirePlat).filter(p => p !== null).map(p => ({ ...p, qte: null }));
-  return plats.length ? [{ nom: '', plats }] : [];
-}
-
-// Profil : {nb, allergenes, regimes} ; nombre illisible = 1 personne ; ligne sans allergie ni régime ignorée.
-function lireProfil(v: unknown): Profil | null {
-  const o = objet(v);
-  const nb = typeof o.nb === 'number' && Number.isInteger(o.nb) && o.nb > 0 ? o.nb : 1;
-  const p: Profil = { nb, allergenes: textes(o.allergenes), regimes: textes(o.regimes) };
-  if (texte(o.id)) p.id = texte(o.id);
-  if (o.enfant === true) p.enfant = true;
-  return p.allergenes.length || p.regimes.length ? p : null;
-}
-
 export async function chargerGroupes(): Promise<Groupe[]> {
   const { data, error } = await supabase.from('groupes').select('*').order('date');
   if (error) throw new Error(error.message);
-  return data.map(l => {
-    // profils enregistrés ; à défaut (anciens groupes), une ligne par allergie et par régime des colonnes texte
-    const lus = tableau(l.profils).map(lireProfil).filter(p => p !== null);
-    const al = separerEffectifs(listeAllergenes(l.allergenes));
-    const re = separerEffectifs(listeAllergenes(l.regimes));
-    // chaque ligne a un id (pour la relier à un plat) : les lignes enregistrées avant gardent le même, d'une lecture à l'autre, grâce à leur rang
-    const profils = (lus.length ? lus : profilsDepuisAnciens(al.noms, re.noms, { ...al.effectifs, ...re.effectifs })).map((p, i) => (p.id ? p : { ...p, id: `p${i + 1}` }));
-    return {
-    id: l.id,
-    statut: l.statut === 'brouillon' ? 'brouillon' : 'confirme',
-    nom: l.nom,
-    date: l.date,
-    heure: l.heure ?? '',
-    pax: l.pax,
-    enfants: typeof l.enfants === 'number' && l.enfants > 0 ? l.enfants : 0,
-    exterieur: l.exterieur === true,
-    lieu: texte(l.lieu),
-    materiel: texte(l.materiel),
-    salle: l.salle ?? '',
-    menu_id: l.menu_id,
-    menu_nom: l.menu_nom,
-    niveaux: lireNiveaux(l.niveaux, l.plats_sur_mesure),
-    profils,
-    ...resumeProfils(profils),
-    notes: l.notes ?? '',
-    boissons: texte(l.boissons),
-    reglement: lireReglement(l.reglement),
-    montant: lireMontant(l.montant),
-    referent: texte(l.referent),
-    };
-  });
+  return data.map(lireGroupe);   // lecture partagée avec l'email du lundi
 }
 
 // Les colonnes texte gardent le résumé des profils, nombres compris (« Gluten (2), Lactose (1) ») : lisible par les versions d'avant.

@@ -2,19 +2,11 @@ import { supabase } from '../lib/supabase';
 import type { Element, FicheRecette } from '../domain/types';
 import { joindre, listeAllergenes } from '../domain/allergenes';
 import { estStatut } from '../domain/fichesRecette';
-import { objet, tableau, texte, versJson } from './lecture';
+import { tableau, texte, versJson } from './lecture';
 import { prudent, verifier, type Resultat } from './resultat';
+import { lireElement } from '../../../supabase/functions/recap-groupes/domaine';
 
-// Éléments en base : "id" (très ancien), {id, grammage} ou {text, grammage, allergenes}, avec grammage_menu si la portion Menu diffère.
-export function lireElement(v: unknown): Element {
-  if (typeof v === 'string') return { type: 'fiche', id: v, grammage: '' };
-  const o = objet(v);
-  const grammage = texte(o.grammage), menu = texte(o.grammage_menu);
-  const allergenes = listeAllergenes(o.allergenes);
-  const e: Element = texte(o.id) ? { type: 'fiche', id: texte(o.id), grammage }
-    : { type: 'libre', texte: texte(o.text), grammage, ...(allergenes.length ? { allergenes } : {}) };
-  return menu ? { ...e, grammageMenu: menu } : e;
-}
+// Éléments en base : lus par `lireElement`, partagé avec l'email du lundi.
 export const ecrireElement = (e: Element) => ({
   ...(e.type === 'fiche' ? { id: e.id } : { text: e.texte, ...(e.allergenes?.length ? { allergenes: e.allergenes } : {}) }),
   grammage: e.grammage, ...(e.grammageMenu ? { grammage_menu: e.grammageMenu } : {}),

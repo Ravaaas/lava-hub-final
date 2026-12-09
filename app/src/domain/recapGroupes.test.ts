@@ -1,5 +1,6 @@
-// Fiches des groupes envoyées chaque lundi : la fonction « recap-groupes » (supabase/functions/recap-groupes/domaine.ts) reprend les règles de l'app
-// parce qu'elle se déploie à la main. Ces tests comparent les deux sur les mêmes données : si l'un change, l'autre doit suivre.
+// Fiches des groupes envoyées chaque lundi par la fonction « recap-groupes ». Ses règles sont celles de l'app : un seul exemplaire,
+// dans supabase/functions/recap-groupes/domaine.ts. Ces tests vérifient que des lignes écrites comme en base, lues par les lecteurs de la
+// fonction, donnent les mêmes réponses que les objets de l'app, et ce que montre la fiche à dessiner (`construireFiche`).
 import { describe, expect, it } from 'vitest';
 import { alertesMenu, libelleServis, reperes, niveauxDuGroupe, platsCommandes } from './menus';
 import { dateLongue, resumeProfils } from './groupes';
@@ -107,7 +108,11 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
   });
 
   it('date longue en français, sans dépendre de la langue du serveur', () => {
-    for (const d of ['2026-12-01', '2026-11-29', '2027-01-04', '2026-08-15']) expect(srv.dateLongue(d)).toBe(dateLongue(d));
+    const jours = ['2026-12-01', '2026-11-29', '2027-01-04', '2026-08-15'];
+    expect(jours.map(dateLongue)).toEqual(['mardi 1 décembre 2026', 'dimanche 29 novembre 2026', 'lundi 4 janvier 2027', 'samedi 15 août 2026']);
+    // même écriture que celle du navigateur
+    for (const d of jours) expect(dateLongue(d)).toBe(new Date(d + 'T00:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }));
+    expect(dateLongue('bientôt')).toBe('bientôt');
     expect(srv.heureFr('19:15')).toBe('19h15');
   });
 
@@ -178,7 +183,7 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     const lu = srv.lireEvent({ id: 'yk1', nom: 'LANGOUSTINE TASTE OF PARIS', pour: '1 pièce', ingredients: [{ nom: 'LANGOUSTINE', quantite: '1', unite: 'pièce' }] }, new Map([['yk1', { allergenes: ['Crustacé', 'Lactose'], traces: [] }]]));
     expect(lu).toEqual({ id: 'yk1', nom: 'LANGOUSTINE TASTE OF PARIS', pour: '1 pièce', allergenes: ['Crustacé', 'Lactose'], traces: [], elements: [{ nom: 'LANGOUSTINE', grammage: '1 pièce' }] });
     const neufs = srv.niveauxAvecEvents(g.niveaux, lu ? [lu] : []);
-    expect(srv.platAffiche(neufs[0]?.plats[0] as never, srvFrs).allergenes).toEqual(['Crustacé', 'Lactose']);
+    expect(srv.platAffiche(neufs[0]?.plats[0] as never, srvFrs, srvFiches).allergenes).toEqual(['Crustacé', 'Lactose']);
     expect(neufs[0]?.plats[1]).toEqual(g.niveaux[0]?.plats[1]);   // recette disparue de Yokitup : gardée telle quelle
   });
 

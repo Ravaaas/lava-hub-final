@@ -1,6 +1,9 @@
 import type { Element, Fiche, FicheRecette, Portion, StatutFR } from './types';
 import { union } from './allergenes';
 
+// Partagés avec l'email du lundi (fiche de fonction) : un seul exemplaire, dans le fichier partagé.
+export { aPortionMenu, elementsResolus, grammageDe } from '../../../supabase/functions/recap-groupes/domaine';
+
 export const STATUTS: readonly { valeur: StatutFR; libelle: string; adminSeulement?: true }[] = [
   { valeur: 'carte', libelle: 'Carte du soir' },
   { valeur: 'partages', libelle: 'Partages' },
@@ -14,18 +17,6 @@ export const estStatut = (s: unknown): s is StatutFR => STATUTS.some(x => x.vale
 
 /** Élément résolu : la fiche technique liée (si elle existe encore) ou le texte libre. */
 export type ElementResolu = { element: Element; fiche: Fiche | null; nom: string };
-
-/** Éléments à afficher : ceux qui pointent vers une fiche supprimée ou un texte vide sont écartés. */
-export function elementsResolus(fr: FicheRecette, fiches: readonly Fiche[]): ElementResolu[] {
-  const out: ElementResolu[] = [];
-  for (const e of fr.elements) {
-    if (e.type === 'fiche') {
-      const f = fiches.find(x => x.id === e.id);
-      if (f) out.push({ element: e, fiche: f, nom: f.nom });
-    } else if (e.texte.trim()) out.push({ element: e, fiche: null, nom: e.texte });
-  }
-  return out;
-}
 
 /** Une fiche technique et toutes celles liées dans ses ingrédients, à tous les niveaux (chacune une fois). */
 function avecFichesLiees(f: Fiche, fiches: readonly Fiche[], vues = new Set<string>()): Fiche[] {
@@ -53,10 +44,6 @@ export function allergenesDesElements(elements: readonly Element[], fiches: read
 export const fichesRecetteUtilisant = (frs: readonly FicheRecette[], id: string): FicheRecette[] =>
   frs.filter(fr => fr.elements.some(e => e.type === 'fiche' && e.id === id));
 
-/** La fiche a une portion Menu différente de la Carte (au moins un grammage Menu). */
-export const aPortionMenu = (fr: Pick<FicheRecette, 'elements'>): boolean => fr.elements.some(e => !!e.grammageMenu);
-/** Grammage d'un élément pour une portion : Menu = grammage Menu s'il existe, sinon celui de la Carte. */
-export const grammageDe = (e: Element, portion: Portion): string => (portion === 'menu' && e.grammageMenu ? e.grammageMenu : e.grammage);
 /** Élément avec un nouveau grammage pour une portion. Un grammage Menu égal à la Carte (ou vide) n'est pas gardé. */
 export function avecGrammage(e: Element, portion: Portion, g: string): Element {
   if (portion === 'carte') return { ...e, grammage: g };

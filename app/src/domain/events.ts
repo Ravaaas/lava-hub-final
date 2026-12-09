@@ -4,6 +4,10 @@
 import type { Groupe, Niveau, PlatEvent } from './types';
 import type { IngredientYk } from './yokitup';
 import { compareFr } from './texte';
+import { grammageEvent, niveauxAvecEvents as rafraichir } from '../../../supabase/functions/recap-groupes/domaine';
+
+// Règles partagées avec l'email du lundi : un seul exemplaire, dans le fichier partagé.
+export { allergenesEvent, estUnitaire, grammageEvent } from '../../../supabase/functions/recap-groupes/domaine';
 
 export interface RecetteEvent {
   id: string;
@@ -19,17 +23,6 @@ export interface RecetteEvent {
 /** Valeur d'une recette event dans une liste de choix (à côté des id de fiches recette). */
 export const PREFIXE_EVENT = 'event:';
 
-/** « 10 » g → « 10 g » ; « 0.5 » kg → « 0,5 kg » ; sans quantité : l'unité seule. */
-export function grammageEvent(i: Pick<IngredientYk, 'quantite' | 'unite'>): string {
-  const q = i.quantite.trim();
-  const n = Number(q);
-  const nombre = q && Number.isFinite(n) ? String(Math.round(n * 1000) / 1000).replace('.', ',') : q;
-  return [nombre, i.unite.trim()].filter(Boolean).join(' ');
-}
-
-/** Une recette produite à l'unité (« 1 pièce », « 1 portion ») : ses quantités sont celles d'une portion. */
-export const estUnitaire = (pour: string): boolean => !pour.trim() || /^1(?:[.,]0+)?\s/.test(pour.trim());
-
 /** « Pour 1 pièce », « Pour 95 kg » ; vide si inconnu. */
 export const libellePour = (pour: string): string => (pour.trim() ? `Pour ${pour.trim()}` : '');
 
@@ -42,26 +35,15 @@ export const platEvent = (r: RecetteEvent): PlatEvent => ({
   elements: r.ingredients.map(i => ({ nom: i.nom, grammage: grammageEvent(i) })),
 });
 
-/** Allergènes à vérifier pour un plat event : présents et traces (une trace suffit à écarter une personne allergique). */
-export const allergenesEvent = (e: PlatEvent): string[] => [...new Set([...e.allergenes, ...e.traces])];
-
 /**
- * Niveaux dont les recettes event sont remises à jour d'après Yokitup (nom, ingrédients, allergènes).
+ * Niveaux dont les recettes event sont remises à jour d'après Yokitup (ingrédients, allergènes).
  * Recette disparue de Yokitup (étiquette retirée) : le plat garde ce qui avait été recopié.
  */
-export function niveauxAvecEvents(niveaux: readonly Niveau[], events: readonly RecetteEvent[]): Niveau[] {
-  if (!events.length || !niveaux.some(n => n.plats.some(p => 'texte' in p && p.event))) return niveaux as Niveau[];
-  const parId = new Map(events.map(r => [r.id, r]));
-  return niveaux.map(n => ({
-    ...n,
-    plats: n.plats.map(p => {
-      if (!('texte' in p) || !p.event) return p;
-      const r = parId.get(p.event.id);
-      return r ? { ...p, event: platEvent(r) } : p;
-    }),
-  }));
-}
+export const niveauxAvecEvents = (niveaux: readonly Niveau[], events: readonly RecetteEvent[]): Niveau[] => rafraichir(niveaux, events.map(platEvent));
 
 /** Groupes dont les recettes event sont à jour (voir `niveauxAvecEvents`). */
-export const groupesAvecEvents = (groupes: readonly Groupe[], events: readonly RecetteEvent[]): Groupe[] =>
-  events.length ? groupes.map(g => ({ ...g, niveaux: niveauxAvecEvents(g.niveaux, events) })) : [...groupes];
+export function groupesAvecEvents(groupes: readonly Groupe[], events: readonly RecetteEvent[]): Groupe[] {
+  if (!events.length) return [...groupes];
+  const plats = events.map(platEvent);
+  return groupes.map(g => ({ ...g, niveaux: rafraichir(g.niveaux, plats) }));
+}

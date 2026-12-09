@@ -1,24 +1,11 @@
 import type { ContactGroupe, Groupe, Niveau, Profil, Reglement } from './types';
 
-/** États du paiement, du moins au plus avancé. */
-export const REGLEMENTS: readonly { valeur: Reglement; libelle: string }[] = [
-  { valeur: 'aucun', libelle: 'Rien reçu' },
-  { valeur: 'empreinte', libelle: 'Empreinte bancaire' },
-  { valeur: 'acompte', libelle: 'Acompte versé' },
-  { valeur: 'regle', libelle: 'Réglé en totalité' },
-];
-/** Valeur lue en base ; inconnue ou absente = rien reçu. */
-export const lireReglement = (v: unknown): Reglement => REGLEMENTS.find(r => r.valeur === v)?.valeur ?? 'aucun';
-export const libelleReglement = (r: Reglement): string => REGLEMENTS.find(x => x.valeur === r)?.libelle ?? '';
+// Lecture et libellés partagés avec l'email du lundi : un seul exemplaire, dans le fichier partagé.
+export { REGLEMENTS, dateLongue, libellePax, libelleReglement, lireMontant, lireReglement, profilsDepuisAnciens, resumeProfils } from '../../../supabase/functions/recap-groupes/domaine';
 
 /** Libellé du champ montant selon l'état du paiement (aucun montant quand rien n'est reçu). */
 export function libelleMontant(r: Reglement): string {
   return r === 'empreinte' ? "Montant de l'empreinte (€)" : r === 'acompte' ? "Montant de l'acompte (€)" : r === 'regle' ? 'Montant réglé (€)' : '';
-}
-/** Montant lu en base (nombre, ou texte pour une colonne numeric) ; illisible ou négatif = non précisé. */
-export function lireMontant(v: unknown): number | null {
-  const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() ? Number(v) : NaN;
-  return Number.isFinite(n) && n >= 0 ? n : null;
 }
 /** Montant saisi : « 1 250,50 » ou « 1250.5 » ; vide = null ; illisible = NaN (refusé par erreurGroupe). */
 export function montantSaisi(t: string): number | null {
@@ -32,23 +19,6 @@ export const euros = (n: number): string =>
 export const MONTANT_MAX = 1_000_000;
 /** Adresse email plausible (un @, un point dans le domaine, pas d'espace). */
 export const emailValide = (e: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
-
-/** Anciens groupes (sans profils) : une ligne par allergie et par régime, avec son nombre de personnes (1 par défaut). */
-export const profilsDepuisAnciens = (allergenes: readonly string[], regimes: readonly string[], effectifs: Readonly<Record<string, number>>): Profil[] => [
-  ...allergenes.map(a => ({ nb: effectifs[a] ?? 1, allergenes: [a], regimes: [] })),
-  ...regimes.map(r => ({ nb: effectifs[r] ?? 1, allergenes: [], regimes: [r] })),
-];
-
-/** Résumé : allergies et régimes du groupe (ordre d'apparition) et nombre total de personnes concernées par chacun. */
-export function resumeProfils(profils: readonly Profil[]): { allergenes: string[]; regimes: string[]; effectifs: Record<string, number> } {
-  const effectifs: Record<string, number> = {};
-  const allergenes: string[] = [], regimes: string[] = [];
-  for (const p of profils) {
-    for (const a of p.allergenes) { if (!(a in effectifs)) allergenes.push(a); effectifs[a] = (effectifs[a] ?? 0) + p.nb; }
-    for (const r of p.regimes) { if (!(r in effectifs)) regimes.push(r); effectifs[r] = (effectifs[r] ?? 0) + p.nb; }
-  }
-  return { allergenes, regimes, effectifs };
-}
 
 /** Lignes sans allergie ni régime écartées avant enregistrement. */
 export const profilsAEnregistrer = (profils: readonly Profil[]): Profil[] => profils.filter(p => p.allergenes.length || p.regimes.length);
@@ -70,20 +40,8 @@ export function dateCourte(d: string): string {
   return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'long', ...(x.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
 }
 
-/** « mercredi 30 septembre 2026 » */
-export function dateLongue(d: string): string {
-  const x = new Date(d + 'T00:00:00');
-  return Number.isNaN(x.getTime()) ? d : x.toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
-}
-
 export const PAX_MAX = 500;
 export const PORTIONS_MAX = 5000;
-
-/** « 12 personnes dont 3 enfants » ; vide tant que le nombre de personnes n'est pas connu. */
-export function libellePax(pax: number, enfants: number): string {
-  const nb = (n: number, mot: string) => `${n} ${n > 1 ? `${mot}s` : mot}`;
-  return pax > 0 ? `${nb(pax, 'personne')}${enfants > 0 ? ` dont ${nb(enfants, 'enfant')}` : ''}` : '';
-}
 
 /**
  * Contrôle de la saisie ; null si tout est bon.

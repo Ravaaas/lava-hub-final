@@ -14,7 +14,7 @@ React 19 + TypeScript strict + Vite dans `app/`, données dans Supabase. Chaque 
 - TypeScript reste en 6.x (typescript-eslint ne gère pas encore la 7).
 
 ## Code (`app/src/`)
-- `domain/` : **règles métier pures, testées**, un fichier par sujet. `misesAJour.ts` : entrées « Mises à jour » du Journal, **une par ajout visible par l'équipe**.
+- `domain/` : **règles métier pures, testées**, un fichier par sujet. Les règles des groupes (types, lecture des lignes, menus et niveaux, plats à adapter, fiche de fonction) sont dans le **fichier partagé avec l'email du lundi**, `supabase/functions/recap-groupes/domaine.ts` : `domain/` et `db/` les réexportent, ne pas les recopier. `misesAJour.ts` : entrées « Mises à jour » du Journal, **une par ajout visible par l'équipe**.
 - `db/` : un module par table. Lecture via `lecture.ts` (valeur inattendue → valeur vide, jamais d'erreur) ; écriture avec `.select()` et `Resultat` vérifié par `denied` (la RLS renvoie 0 ligne, pas d'erreur). `database.types.ts` écrit à la main.
 - `etat/` : `Session` (connexion, rôle, déconnexion après 30 min), `Donnees` (listes, temps réel, photos à la demande, `journal()`).
 - `ui/` : composants partagés (`Fenetre`, `Confirmation`, `Choix` 2 à 5 options, `Selecteur` pour les listes longues : **aucun `<select>` natif**, `ChampSuggere` pour un texte libre avec propositions : **aucun `<datalist>`**, `GardeErreur` : message et « Recharger » au lieu d'une page blanche, erreur notée au Journal, `useTelephone` ≤ 600 px).
@@ -32,7 +32,7 @@ React 19 + TypeScript strict + Vite dans `app/`, données dans Supabase. Chaque 
 - Un compte Auth par personne, email `prenom.nom@lava-hub.local` **fabriqué par l'app (jamais saisi ni affiché)**. Connexion : Cuisine/Salle → profil → mot de passe ; création du mot de passe par l'Edge Function `equipe`, **avec le code de première connexion** que l'admin lit dans Config > Équipe.
 - RLS : lecture = membre actif connecté (`mon_role()`) ; écriture = `is_admin()` (groupes : admin ou salle). L'email du propriétaire est admin de secours dans `mon_role()` et l'app. `profils_connexion()` est la seule fonction publique.
 - La clé `anon` (`app/src/lib/supabase.ts`) est publique ; **jamais de `service_role`** dans l'app ou le dépôt.
-- Edge Functions (`equipe`, `recap-pertes`, `recap-groupes`, `allergenes-menus`, `yokitup`, `controle-destockage`, `sauvegarde`) : **déploiement à la main**, tous leurs fichiers ensemble ; contrôle d'accès commun dans `supabase/functions/_shared/acces.ts` (le modifier = les redéployer toutes) ; secrets collés par le propriétaire. **Toute évolution de la fiche groupe se répercute dans `supabase/functions/recap-groupes/domaine.ts` et `pdf.ts`** (voir `docs/FONCTIONS.md`).
+- Edge Functions (`equipe`, `recap-pertes`, `recap-groupes`, `allergenes-menus`, `yokitup`, `controle-destockage`, `sauvegarde`) : **déploiement à la main**, tous leurs fichiers ensemble ; contrôle d'accès commun dans `supabase/functions/_shared/acces.ts` (le modifier = les redéployer toutes) ; secrets collés par le propriétaire. **Les règles des groupes n'existent qu'une fois, dans `supabase/functions/recap-groupes/domaine.ts`, que l'app importe : les modifier = redéployer `recap-groupes` ; une évolution de la mise en page de la fiche groupe se répercute dans `construireFiche` (même fichier) et `pdf.ts`** (voir `docs/FONCTIONS.md`).
 
 ## Conventions et pièges
 - Noms de fiches techniques en MAJUSCULES. Config = Équipe / Catégories / Yokitup / Sauvegarde.

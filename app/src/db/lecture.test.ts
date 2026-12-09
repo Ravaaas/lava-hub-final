@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { lireMenu } from './config';
+import { lireElement, lireGroupe, lireMenu } from '../../../supabase/functions/recap-groupes/domaine';
 import { lireFiche } from './fiches';
-import { ecrireElement, lireElement } from './fichesRecette';
+import { ecrireElement } from './fichesRecette';
 import { tableauTexte } from './lecture';
 
 // Formats historiques réellement présents dans la base : ils doivent être lus sans erreur.
@@ -39,6 +39,12 @@ describe('lecture des données de la base', () => {
   it('ancien menu (liste plate de plats) : un seul temps sans nom', () => {
     expect(lireMenu({ id: 'm', nom: 'Vieux', plats: [{ frId: 'r1' }, { text: 'Café' }, {}] }))
       .toEqual({ id: 'm', nom: 'Vieux', services: [{ nom: '', plats: [{ frId: 'r1' }, { texte: 'Café' }] }] });
+  });
+  it('groupe : règlement inconnu = rien reçu, montant en texte ou illisible, heure et menu absents', () => {
+    const g = lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 8, reglement: 'acompte', montant: '300.50', menu_id: 'm1' });
+    expect([g.reglement, g.montant, g.menu_id, g.statut]).toEqual(['acompte', 300.5, 'm1', 'confirme']);
+    const vide = lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 8, reglement: 'cheque', montant: -1, heure: null, menu_id: null });
+    expect([vide.reglement, vide.montant, vide.menu_id, vide.heure, vide.niveaux, vide.profils]).toEqual(['aucun', null, null, '', [], []]);
   });
   it('menu actuel', () => {
     expect(lireMenu({ id: 'm', nom: '3 temps', services: [{ nom: 'Temps 1', plats: [{ frId: 'r1' }] }] }).services[0])
