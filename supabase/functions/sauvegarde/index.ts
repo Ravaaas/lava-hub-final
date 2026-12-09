@@ -35,6 +35,7 @@ Deno.serve(async (req) => {
     if (e2) throw new Error("photos illisibles : " + e2.message);
 
     const jour = String(s.cree_le).slice(0, 10);
+    // raccourci: pièce jointe non compressée et Gmail refuse un email de plus de 25 Mo (environ 60 photos ; 10 en décembre 2026), compresser (CompressionStream) ou envoyer les photos à part quand la carte approche 40 photos
     const contenu = new TextEncoder().encode(JSON.stringify({ cree_le: s.cree_le, ...(s.contenu as Record<string, unknown>), photos }));
     const to = (Deno.env.get("SAUVEGARDE_DESTINATAIRE") || OWNER).split(",").map((x) => x.trim()).filter(Boolean);
     const erreur = await envoyerEmail({
