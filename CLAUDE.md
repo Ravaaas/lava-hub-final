@@ -39,5 +39,6 @@ React 19 + TypeScript strict + Vite dans `app/`, données dans Supabase. Chaque 
 - Titres souvent en `text-transform:uppercase` : comparer les textes **sans la casse** dans les tests.
 - SQL : via le connecteur Supabase ; si une écriture sensible est refusée, fournir le SQL à coller dans l'éditeur.
 - Fins de ligne CRLF sous Windows : avertissement git normal.
+- Raccourci volontaire dans le code : commentaire `// raccourci: <la limite>, <quand y revenir>` (deux-points collé, sinon `/ponytail-debt` ne le trouve pas) (jamais `shortcut:`) ; les relever avec `/ponytail-debt raccourci`.
 - **Ne committer/pousser que sur demande explicite du propriétaire.**
 - Retour arrière d'urgence : étiquette git `ancienne-version` (ancienne app à fichier unique).
