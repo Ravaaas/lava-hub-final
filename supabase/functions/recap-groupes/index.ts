@@ -12,6 +12,8 @@
 //                                     groupes de la semaine en cours, une seule fois (table groupes_recaps).
 //                                     + apercu: true : renvoie { fiches: [{ fichier, pdf }] } en base64 sans envoyer d'email.
 //   admin connecté                    { semaine?: "AAAA-MM-JJ" } = lundi de la semaine (par défaut la semaine en cours) : envoie maintenant.
+//   email d'essai (jeton ou admin)    { essai: true, semaine?, destinataire? } : envoie maintenant (sujet « ESSAI - … ») sans noter la semaine
+//                                     comme envoyée ; `destinataire` : une seule des adresses de GROUPES_DESTINATAIRE (jamais une autre).
 // Seuls les groupes validés sont envoyés (pas les brouillons) ; aucun email s'il n'y a aucun groupe cette semaine.
 // Réponse (toujours HTTP 200) : { ok: true, destinataire, groupes } ou { ok: false, message }.
 import { admin, callerAdmin, cors, reply } from "../_shared/acces.ts";
@@ -45,12 +47,17 @@ Deno.serve(async (req) => {
     const semaine = corps.semaine ? String(corps.semaine) : lundiDe(jourParis());
     if (!/^\d{4}-\d{2}-\d{2}$/.test(semaine) || jourDeSemaine(semaine) !== 1) return reply({ ok: false, message: "Semaine invalide" });
     const dimanche = addDays(semaine, 6);
-    if (auto && !apercu) {
+    const essai = corps.essai === true;   // envoi d'essai : rien n'est retenu, l'envoi du lundi reste à faire
+    if (auto && !apercu && !essai) {
       const { data: deja } = await admin.from("groupes_recaps").select("semaine").eq("semaine", semaine).maybeSingle();
       if (deja) return reply({ ok: true, message: `Fiches de la semaine du ${semaine} déjà envoyées` });
     }
 
-    const to = (Deno.env.get("GROUPES_DESTINATAIRE") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    const tous = (Deno.env.get("GROUPES_DESTINATAIRE") || "").split(",").map((s) => s.trim()).filter(Boolean);
+    // Essai pour une seule personne : seulement une adresse déjà dans la liste, pour ne jamais écrire à quelqu'un d'autre
+    const seul = essai && typeof corps.destinataire === "string" ? corps.destinataire.trim().toLowerCase() : "";
+    const to = seul ? tous.filter((x) => x.toLowerCase() === seul) : tous;
+    if (seul && !to.length) return reply({ ok: false, message: "Adresse absente de GROUPES_DESTINATAIRE" });
     const gmailUser = Deno.env.get("GMAIL_USER")?.trim(), gmailPass = Deno.env.get("GMAIL_APP_PASSWORD")?.replace(/\s/g, "");
     const key = Deno.env.get("RESEND_API_KEY");
     if (!apercu) {
@@ -110,7 +117,7 @@ Deno.serve(async (req) => {
     });
     h += `</table><div style="margin-top:18px;font-size:12px;color:${MUTE}">LAVA Hub Cuisine · fiches aussi imprimables dans l'onglet Groupes</div></div></div>`;
 
-    const sujet = `LAVA - GROUPES · semaine du ${periode}`;
+    const sujet = `${essai ? "ESSAI - " : ""}LAVA - GROUPES · semaine du ${periode}`;
     if (gmailUser && gmailPass) {
       // Gmail (Google Workspace) : port 465 en TLS, mot de passe d'application
       const smtp = new SMTPClient({ connection: { hostname: "smtp.gmail.com", port: 465, tls: true, auth: { username: gmailUser, password: gmailPass } } });
@@ -133,7 +140,7 @@ Deno.serve(async (req) => {
       if (!r.ok) return reply({ ok: false, message: `Service d'emails : ${(await r.text()).slice(0, 200)}` });
     }
 
-    await admin.from("groupes_recaps").upsert({ semaine, envoye_le: new Date().toISOString(), destinataire: to.join(", "), nb: groupes.length });
+    if (!essai) await admin.from("groupes_recaps").upsert({ semaine, envoye_le: new Date().toISOString(), destinataire: to.join(", "), nb: groupes.length });
     return reply({ ok: true, destinataire: to.join(", "), groupes: groupes.length });
   } catch (e) {
     return reply({ ok: false, message: "Erreur : " + (e as Error).message });
