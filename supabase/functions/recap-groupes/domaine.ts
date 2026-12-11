@@ -7,11 +7,11 @@
 
 import { familleDuMot, norm, REGLES_REGIMES, trouverPourRegime, trouverTerme, chercherMot, sansExclusions, motsExclus, motsAvantSans, contientExclu } from "./aliments.ts";
 
-// ── Lecture prudente des colonnes (valeur inattendue = valeur vide) ──
-const texte = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
-const tableau = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-const objet = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-const textes = (v: unknown): string[] => tableau(v).map(texte).filter(Boolean);
+// ── Lecture prudente des colonnes (valeur inattendue = valeur vide) ; l'app les reprend dans app/src/db/lecture.ts ──
+export const texte = (v: unknown): string => (typeof v === "string" ? v : typeof v === "number" ? String(v) : "");
+export const tableau = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+export const objet = (v: unknown): Record<string, unknown> => (v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
+export const textes = (v: unknown): string[] => tableau(v).map(texte).filter(Boolean);
 
 /** Les 14 allergènes réglementaires (liste fixe). */
 export const ALLERGENES = ["Gluten", "Crustacé", "Œuf", "Poisson", "Arachide", "Soja", "Lactose", "Fruit à coque", "Céleri", "Moutarde", "Sésame", "Sulfites", "Mollusque", "Lupin"] as const;

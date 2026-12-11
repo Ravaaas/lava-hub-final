@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { allergenesEvent, estUnitaire, eventsTries, grammageEvent, groupesAvecEvents, libellePour, niveauxAvecEvents, platEvent, type RecetteEvent } from './events';
+import { allergenesEvent, estUnitaire, eventsTries, grammageEvent, groupesAvecEvents, libellePour, platEvent, type RecetteEvent } from './events';
 import { platAffiche } from './menus';
 import { aEmporter } from './evenement';
 import type { Groupe, Niveau } from './types';
@@ -44,6 +44,6 @@ describe('recettes event de Yokitup', () => {
     expect(plats[1]).toBe(g.niveaux[0]?.plats[1]);
     expect(plats[2]).toEqual({ frId: 'f', qte: 1 });
     // aucune recette lue (table absente) : rien ne change
-    expect(niveauxAvecEvents(g.niveaux, [])).toBe(g.niveaux);
+    expect(groupesAvecEvents([g], [])[0]).toBe(g);
   });
 });

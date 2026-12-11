@@ -15,9 +15,6 @@ export const STATUTS: readonly { valeur: StatutFR; libelle: string; adminSeuleme
 export const libelleStatut = (s: StatutFR): string => STATUTS.find(x => x.valeur === s)?.libelle ?? s;
 export const estStatut = (s: unknown): s is StatutFR => STATUTS.some(x => x.valeur === s);
 
-/** Élément résolu : la fiche technique liée (si elle existe encore) ou le texte libre. */
-export type ElementResolu = { element: Element; fiche: Fiche | null; nom: string };
-
 /** Une fiche technique et toutes celles liées dans ses ingrédients, à tous les niveaux (chacune une fois). */
 function avecFichesLiees(f: Fiche, fiches: readonly Fiche[], vues = new Set<string>()): Fiche[] {
   if (vues.has(f.id)) return [];

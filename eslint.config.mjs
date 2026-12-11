@@ -6,7 +6,8 @@ import globals from 'globals';
 export default tseslint.config(
   { ignores: ['dist', 'node_modules'] },
   {
-    files: ['app/**/*.{ts,tsx}'],
+    // les règles des groupes vivent hors de app/ (fichier partagé avec l'email du lundi) : relues aussi
+    files: ['app/**/*.{ts,tsx}', 'supabase/functions/recap-groupes/{domaine,aliments}.ts'],
     extends: [js.configs.recommended, ...tseslint.configs.strictTypeChecked, reactHooks.configs.flat.recommended],
     languageOptions: { globals: globals.browser, parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname } },
     rules: {

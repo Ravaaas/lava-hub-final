@@ -3,10 +3,9 @@
 // jamais une erreur au milieu d'un écran.
 import type { Json } from './database.types';
 
-export const texte = (v: unknown): string => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : '');
-export const tableau = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-export const objet = (v: unknown): Record<string, unknown> => (v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
-export const textes = (v: unknown): string[] => tableau(v).map(texte).filter(Boolean);
+// Un seul exemplaire, dans le fichier partagé avec l'email du lundi.
+import { objet, tableau, texte, textes } from '../../../supabase/functions/recap-groupes/domaine';
+export { objet, tableau, texte, textes };
 
 /** Tableau JSON stocké dans une colonne texte ('["a","b"]'). Un texte non JSON devient une seule ligne. */
 export function tableauTexte(v: string | null): string[] {

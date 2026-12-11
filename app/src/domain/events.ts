@@ -1,7 +1,7 @@
 // Recettes « event » de Yokitup (étiquette RECETTE EVENT : Taste of Paris, Lyon…), copiées par l'Edge Function « yokitup »
 // dans yokitup_events. Consultées dans Fiches recette > Event et choisies dans la composition des groupes.
 // Règles pures : rien n'est écrit ici.
-import type { Groupe, Niveau, PlatEvent } from './types';
+import type { Groupe, PlatEvent } from './types';
 import type { IngredientYk } from './yokitup';
 import { compareFr } from './texte';
 import { grammageEvent, niveauxAvecEvents as rafraichir } from '../../../supabase/functions/recap-groupes/domaine';
@@ -35,13 +35,7 @@ export const platEvent = (r: RecetteEvent): PlatEvent => ({
   elements: r.ingredients.map(i => ({ nom: i.nom, grammage: grammageEvent(i) })),
 });
 
-/**
- * Niveaux dont les recettes event sont remises à jour d'après Yokitup (ingrédients, allergènes).
- * Recette disparue de Yokitup (étiquette retirée) : le plat garde ce qui avait été recopié.
- */
-export const niveauxAvecEvents = (niveaux: readonly Niveau[], events: readonly RecetteEvent[]): Niveau[] => rafraichir(niveaux, events.map(platEvent));
-
-/** Groupes dont les recettes event sont à jour (voir `niveauxAvecEvents`). */
+/** Groupes dont les recettes event sont remises à jour d'après Yokitup ; recette disparue de Yokitup : le plat garde ce qui avait été recopié. */
 export function groupesAvecEvents(groupes: readonly Groupe[], events: readonly RecetteEvent[]): Groupe[] {
   if (!events.length) return [...groupes];
   const plats = events.map(platEvent);

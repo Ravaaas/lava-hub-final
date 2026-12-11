@@ -6,7 +6,7 @@
     "dev": "vite --mode demo",
     "build": "tsc && vite build",
     "test": "vitest run",
-    "lint": "eslint app",
+    "lint": "eslint app supabase/functions/recap-groupes/domaine.ts supabase/functions/recap-groupes/aliments.ts",
     "secrets": "node tests/secrets.js",
     "parcours": "npm run build && node tests/parcours.test.js",
     "check": "npm run lint && npm run test && npm run secrets && npm run parcours"

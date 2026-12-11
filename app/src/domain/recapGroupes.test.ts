@@ -2,8 +2,8 @@
 // dans supabase/functions/recap-groupes/domaine.ts. Ces tests vérifient que des lignes écrites comme en base, lues par les lecteurs de la
 // fonction, donnent les mêmes réponses que les objets de l'app, et ce que montre la fiche à dessiner (`construireFiche`).
 import { describe, expect, it } from 'vitest';
-import { alertesMenu, libelleServis, reperes, niveauxDuGroupe, platsCommandes } from './menus';
-import { dateLongue, resumeProfils } from './groupes';
+import { alertesMenu, libelleServis, reperes, niveauxDuGroupe } from './menus';
+import { dateLongue } from './groupes';
 import type { Fiche, FicheRecette, Groupe, Menu, Niveau, Profil } from './types';
 import * as srv from '../../../supabase/functions/recap-groupes/domaine';
 
@@ -103,7 +103,6 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
   });
 
   it('plats servis : seuls les plats avec un nombre dès qu\'un nombre est saisi', () => {
-    for (const n of niveaux) expect(srv.platsCommandes(n as never)).toEqual(platsCommandes(n));
     expect(srv.platsCommandes(niveaux[0] as never).map(p => ('texte' in p ? p.texte : p.frId))).toEqual(['b', 'Bœuf sans tempura']);
   });
 
@@ -131,7 +130,6 @@ describe('fiche groupe du lundi : mêmes règles que l\'app', () => {
     expect(neuf.statut).toBe('brouillon');
     expect(neuf.profils.map(p => p.id)).toEqual(['a', 'b', 'c']);
     expect(neuf.niveaux).toEqual(niveaux);
-    expect(srv.resumeProfils(profils)).toEqual(resumeProfils(profils));
     const ancien = srv.lireGroupe({ id: 'g', nom: 'X', date: '2026-12-01', pax: 8, allergenes: 'Gluten (2), Lactose', regimes: 'Végétarien', plats_sur_mesure: [{ frId: 'b' }, { text: 'Pain' }] });
     expect(ancien.statut).toBe('confirme');
     expect(ancien.profils).toEqual([
